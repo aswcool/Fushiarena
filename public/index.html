@@ -1006,7 +1006,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">작음 · 보통 · 큼 중에 뭐가 유리한가요?</span><span class="qArrow">▼</span></button>
-          <div class="qnaA">이제 셋 다 손맛이 완전히 달라요! <b>⚡ 작음(초고속·회피)</b>: 몸집 20 · 이동 <b>1.40×</b> · 대시 쿨 0.85초 · 무게 0.84 · 파워 0.90 → 큼보다 <b>2.06배 빠른 스피드</b>로 카이팅·회피! <b>⚖️ 보통(밸런스)</b>: 몸집 27 · 이동 1.08× · 대시 1.22초 · 무게 1.02 · 파워 1.05. <b>💥 큼(묵직·강타)</b>: 몸집 33 · 이동 0.68× · 대시 2.15초지만 무게 1.30 · 파워 1.25 → 한 방이 묵직! 자동 봇 테스트로도 충분히 겨룰 수 있게 조정했어요.</div>
+          <div class="qnaA">이제 셋 다 손맛이 완전히 달라요! <b>⚡ 작음(초고속·회피)</b>: 몸집 20 · 이동 <b>1.40×</b> · 대시 쿨 0.85초 · 무게 0.84 · 파워 0.90 → 큼보다 <b>1.94배 빠른 스피드</b>로 카이팅·회피! <b>⚖️ 보통(밸런스)</b>: 몸집 27 · 이동 1.08× · 대시 1.22초 · 무게 1.02 · 파워 1.05. <b>💥 큼(묵직·강타)</b>: 몸집 33 · 이동 0.72× · 대시 2.15초지만 무게 1.30 · 파워 1.25 → 한 방이 묵직! 자동 봇 테스트로도 충분히 겨룰 수 있게 조정했어요.</div>
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">롤 10티어(LP)는 어떻게 오르나요?</span><span class="qArrow">▼</span></button>
@@ -1190,11 +1190,11 @@ function leafPath(x, y, len, ang){
 /* ============================================================
    constants
 ============================================================ */
-// v6 에너지 리워크 + 넓은 속도 차이: 작음(1.40) vs 큼(0.68) = 2.06× 속도 우위 → 작음은 카이팅·회피, 큼은 한 방
+// v6 에너지 리워크 + 넓은 속도 차이: 작음(1.40) vs 큼(0.72) = 1.94× 속도 우위 → 작음은 카이팅·회피, 큼은 한 방
 var SIZES = {
   small: { key:'small', name:'작음', r:20, speed:1.40, cd:0.85, mass:0.84, power:0.90, dot:12, hint:'⚡ 초고속·회피' },
   normal: { key:'normal', name:'보통', r:27, speed:1.08, cd:1.22, mass:1.02, power:1.05, dot:15, hint:'⚖️ 밸런스' },
-  large: { key:'large', name:'큼', r:33, speed:0.68, cd:2.15, mass:1.30, power:1.25, dot:19, hint:'💥 묵직·강타' }
+  large: { key:'large', name:'큼', r:33, speed:0.72, cd:2.15, mass:1.30, power:1.25, dot:19, hint:'💥 묵직·강타' }
 };
 var SIZE_KEYS = ['small', 'normal', 'large'];
 var COLORS = [
