@@ -1,0 +1,19 @@
+# Render Blueprint — 푸시 아레나 온라인
+# ※ Render는 저장소 루트의 render.yaml을 읽습니다.
+#   이 패키지를 그대로 GitHub 저장소 루트로 올린 뒤, 이 파일을 저장소 루트에 복사(또는 Root Directory 설정)하세요.
+#   (저장소 루트 = push_arena_online 폴더 기준 경로)
+services:
+  - type: web
+    name: push-arena-online
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm install --omit=dev
+    startCommand: node server/server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.1
+      # ⚠️ ADMIN_TOKEN은 절대 파일에 적지 말고 Render 대시보드에서 직접 입력하세요 (sync: false → 배포 시 입력)
+      - key: ADMIN_TOKEN
+        sync: false

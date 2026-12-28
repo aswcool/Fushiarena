@@ -1,0 +1,17 @@
+{
+  "name": "push-arena-online-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "💥 푸시 아레나 — 실시간 1:1 WebSocket + 문의함 + 글로벌 랭킹 서버",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}
