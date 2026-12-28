@@ -3982,10 +3982,9 @@ function showWin(){
       if (msFirst) shop.milestones.push(stage);
       e.stagePts = pts; e.matchPts = pts;
       shop.points += pts + msBonus;
-      if (first){
-        shop.clearedStages.push(stage);
-        if (stage > shop.bestStage) shop.bestStage = Math.min(TOWER_MAX, stage);
-      }
+      if (first) shop.clearedStages.push(stage);
+      // 🐛 10층→11층 진행 버그 수정: 이미 클리어한 층을 다시 이겨도(재격파·부분 저장) 최고 기록은 항상 갱신 → 다음 층(stage+1)이 열린다
+      if (stage > shop.bestStage) shop.bestStage = Math.min(TOWER_MAX, stage);
       shop.aiStreak++;
       e.lpBase = (chapterBoss || doubleBoss) ? 80 : (boss ? 50 : 25);
       e.lpBonus = shop.aiStreak >= 5 ? 10 : (shop.aiStreak >= 3 ? 5 : 0);
@@ -4011,7 +4010,7 @@ function showWin(){
       winPtsTotal.textContent = '+' + fmtPts(pts + msBonus) + ' P 획득!';
       winPtsBreak.textContent = bossBadgeTxt + (first ? (boss ? '보스 첫 클리어' : '첫 클리어') : (boss ? '재격파' : '재도전 클리어')) + ' +' + fmtPts(pts) + ' P'
         + (msBonus ? (' · 🏅 챕터 클리어 보너스 +' + fmtPts(msBonus) + ' P') : '');
-      if (stage < TOWER_MAX) G.stage = stage + 1;
+      if (stage < TOWER_MAX){ G.stage = stage + 1; saveSettings(); }   // 🐛 다음 층(11층) 선택을 새로고침·재진입에도 유지
       againBtn.textContent = stage < TOWER_MAX ? ('▶ 다음 층 (' + (stage + 1) + '층)') : '🔄 다시 하기';
     } else {
       shop.aiStreak = 0;
@@ -9490,7 +9489,7 @@ var devModal = $('#devModal'), devClose = $('#devClose'), devUnlockBtn = $('#dev
 function devFlagOn(){ try { var o = JSON.parse(localStorage.getItem(DEV_KEY) || 'null'); return !!(o && o.on); } catch (e) { return false; } }
 function devSave(){ try { localStorage.setItem(DEV_KEY, JSON.stringify({ on: DEV.on, unlock: DEV.unlock, origOwned: DEV.origOwned, origEquip: DEV.origEquip, origStats: DEV.origStats })); } catch (e) {} }
 function devMsgSet(t){ if (devMsg) devMsg.textContent = t; }
-function devSnapshotStats(){ if (!DEV.origStats) DEV.origStats = { points: shop.points, lp: shop.lp, crystals: shop.crystals || 0, bestStage: shop.bestStage, wins: shop.wins, losses: shop.losses }; }
+function devSnapshotStats(){ if (!DEV.origStats) DEV.origStats = { points: shop.points, lp: shop.lp, crystals: shop.crystals || 0, bestStage: shop.bestStage, wins: shop.wins, losses: shop.losses, clearedStages: shop.clearedStages.slice(), milestones: shop.milestones.slice() }; }
 function devUnlockAllItems(){
   CAT_KEYS.forEach(function(tab){ CATS[tab].list.forEach(function(it){ shop.owned[tab][it.id] = true; }); });
   SKIN_LIST.forEach(function(s){ shop.owned.skin[s.id] = true; });
@@ -9561,6 +9560,9 @@ function devResetAll(){
   if (DEV.origStats){
     shop.points = DEV.origStats.points; shop.lp = DEV.origStats.lp; shop.crystals = 0;
     shop.bestStage = DEV.origStats.bestStage; shop.wins = DEV.origStats.wins; shop.losses = DEV.origStats.losses;
+    // 🐛 개발자 초기화가 clearedStages·milestones를 남겨 bestStage와 어긋나던 문제(10층 재격파인데 11층 안 열림) 방지
+    if (Array.isArray(DEV.origStats.clearedStages)) shop.clearedStages = DEV.origStats.clearedStages.slice();
+    if (Array.isArray(DEV.origStats.milestones)) shop.milestones = DEV.origStats.milestones.slice();
   }
   DEV.on = false; DEV.unlock = false; DEV.origOwned = null; DEV.origEquip = null; DEV.origStats = null;
   try { localStorage.removeItem(DEV_KEY); } catch (e) {}
