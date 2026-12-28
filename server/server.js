@@ -4,7 +4,7 @@
 /* ============================================================
    푸시 아레나 온라인 서버 (Node.js + Express + ws)
    - 정적 파일: ../public (index.html)
-   - 실시간 1:1 WebSocket: /ws  (빠른 매칭 / 4자리 방 코드)
+   - 실시간 1:1 WebSocket: /ws  (빠른 매칭 / 4자리 방 코드 / 2~6인 난투)
    - REST API: /api/health, /api/feedback, /api/leaderboard
    - 영속 저장: ./data/feedback.json, ./data/leaderboard.json (원자적 쓰기 큐)
    환경변수:
@@ -372,10 +372,11 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 let nextClientId = 1;
 const clients = new Set();            // 접속 중인 모든 소켓
 const queue = [];                     // ⚔️ 1:1 빠른 매칭 대기열 (client)
-const brawlPool = [];                 // 👑 4인 난투 빠른 매칭 풀 ( { c, at } )
+const brawlPool = [];                 // 👑 2~6인 난투 빠른 매칭 풀 ( { c, at } )
+const BRAWL_MAX = 6;                  // 👑 난투 최대 인원 (2~6인)
 let brawlDeadline = 0;                // 난투 풀 자동 시작 시각 (2명 이상 모이면 +8초)
 const BRAWL_WAIT_MS = 8000;
-const AUTO_START_DELAY = 1200;        // 정원이 다 찬 방이 4/4 를 잠깐 보여 주고 시작하는 여유
+const AUTO_START_DELAY = 1200;        // 정원이 다 찬 방이 정원(예: 6/6)을 잠깐 보여 주고 시작하는 여유
 const rooms = new Map();              // code(4자리 문자열) → room
 const roomById = new Map();           // roomId → room
 
@@ -433,7 +434,7 @@ function notifyBrawlPool() {
   }
   const remainMs = brawlDeadline ? Math.max(0, brawlDeadline - Date.now()) : 0;
   brawlPool.forEach((e, idx) => {
-    safeSend(e.c.ws, { t: 'queue_pool', pos: idx + 1, count: brawlPool.length, maxPlayers: 4, deadline: brawlDeadline || 0, remainMs: remainMs });
+    safeSend(e.c.ws, { t: 'queue_pool', pos: idx + 1, count: brawlPool.length, maxPlayers: BRAWL_MAX, deadline: brawlDeadline || 0, remainMs: remainMs });
   });
 }
 function createRoomEntity(code, maxPlayers, ranked, mode) {
@@ -534,12 +535,12 @@ function startDuelMatch(c1, c2) {
   return true;
 }
 function startQuickBrawl(entries) {
-  const list = entries.slice(0, 4).filter((e) => e.c && e.c.ws.readyState === WebSocket.OPEN && !e.c.room);
+  const list = entries.slice(0, BRAWL_MAX).filter((e) => e.c && e.c.ws.readyState === WebSocket.OPEN && !e.c.room);
   if (list.length < 2) { notifyBrawlPool(); return false; }
   const code = newCode();
   if (!code) return false;
   list.forEach((e) => { const i = brawlPool.indexOf(e); if (i >= 0) brawlPool.splice(i, 1); });
-  const room = createRoomEntity(code, 4, true, 'brawl');
+  const room = createRoomEntity(code, BRAWL_MAX, true, 'brawl');
   list.forEach((e, i) => {
     e.c.room = room; e.c.seat = i;
     room.members.push({ seat: i, c: e.c, nick: e.c.nick, profile: e.c.profile, connected: true, gone: false });
@@ -594,10 +595,10 @@ wss.on('connection', (ws, req) => {
         if (msg.profile) { c.profile = sanitizeProfile(msg.profile); c.nick = c.profile.n; }
         if (c.room) leaveRoom(c, 'left');
         removeFromQueue(c);
-        const wantBrawl = (msg.mode === 'brawl') || (msg.maxPlayers === 4) || (msg.maxPlayers === 3);
+        const wantBrawl = (msg.mode === 'brawl') || (Number(msg.maxPlayers) >= 3);
         if (wantBrawl) {
           brawlPool.push({ c: c, at: Date.now() });
-          if (brawlPool.length >= 4) {
+          if (brawlPool.length >= BRAWL_MAX) {
             startQuickBrawl(brawlPool.slice());
           } else {
             if (brawlPool.length >= 2 && !brawlDeadline) brawlDeadline = Date.now() + BRAWL_WAIT_MS;
@@ -648,8 +649,8 @@ wss.on('connection', (ws, req) => {
         if (msg.profile) { c.profile = sanitizeProfile(msg.profile); c.nick = c.profile.n; }
         if (c.room) leaveRoom(c, 'left');
         removeFromQueue(c);
-        const mpRaw = Number(msg.maxPlayers);
-        const mp = (mpRaw === 2 || mpRaw === 3 || mpRaw === 4) ? mpRaw : 2;
+        const mpRaw = Math.floor(Number(msg.maxPlayers));
+        const mp = (mpRaw >= 2 && mpRaw <= BRAWL_MAX) ? mpRaw : 2;
         const mode = (mp >= 3 || msg.mode === 'brawl') ? 'brawl' : 'duel';
         const maxPlayers = mode === 'duel' ? 2 : mp;
         const code = newCode();
@@ -679,7 +680,7 @@ wss.on('connection', (ws, req) => {
         c.room = room; c.seat = seat;
         room.lastActivity = Date.now();
         if (room.members.length >= room.maxPlayers) {
-          room.autoStartAt = Date.now() + AUTO_START_DELAY;   // 4/4 를 잠깐 보여 주고 자동 시작
+          room.autoStartAt = Date.now() + AUTO_START_DELAY;   // 정원 가득(예: 6/6)을 잠깐 보여 주고 자동 시작
         }
         broadcastRoomState(room);
         break;
@@ -731,14 +732,14 @@ wss.on('connection', (ws, req) => {
   ws.on('error', cleanup);
 });
 
-// 250ms: 👑 난투 빠른 매칭 풀 자동 시작 / 4/4 방 자동 시작 / 끊긴 클라이언트 정리
+// 250ms: 👑 난투 빠른 매칭 풀 자동 시작(정원 6명 즉시 · 2명+ 8초) / 정원 가득 찬 방 자동 시작 / 끊긴 클라이언트 정리
 const fastTimer = setInterval(() => {
   const now = Date.now();
   for (let i = brawlPool.length - 1; i >= 0; i--) {
     const e = brawlPool[i];
     if (!e.c || e.c.ws.readyState !== WebSocket.OPEN || e.c.room) brawlPool.splice(i, 1);
   }
-  if (brawlPool.length >= 4) {
+  if (brawlPool.length >= BRAWL_MAX) {
     startQuickBrawl(brawlPool.slice());
   } else if (brawlPool.length >= 2) {
     if (!brawlDeadline) { brawlDeadline = now + BRAWL_WAIT_MS; notifyBrawlPool(); }

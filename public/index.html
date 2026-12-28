@@ -687,7 +687,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
 .netCard .nTitle{ font-family:var(--font-title); font-size:19px; font-weight:800; text-align:center; line-height:1.3; }
 .netCard .nSub{ font-size:12.5px; font-weight:700; color:var(--muted); text-align:center; line-height:1.45; }
 
-/* ---------- 🌐 온라인 대전: 모드 pills · 인원 선택 · 난투 매칭 풀 · 4슬롯 대기방 ---------- */
+/* ---------- 🌐 온라인 대전: 모드 pills · 인원 선택(2~6명) · 난투 매칭 풀 · 2~6슬롯 대기방 ---------- */
 .olModes{ flex:none; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .olModes button{ height:40px; border-radius:12px; border:1.5px solid var(--line); background:rgba(255,255,255,.05); color:var(--muted); font-family:var(--font-body); font-weight:900; font-size:13.5px; cursor:pointer; white-space:nowrap; }
 .olModes button.on{ background:linear-gradient(180deg,#6d7bff,#4c58e6); border-color:#a7b0ff; color:#fff; box-shadow:0 4px 14px rgba(90,105,255,.35); }
@@ -712,6 +712,18 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
 .slot .sTag{ font-size:9px; font-weight:900; color:#6dff9e; line-height:1.15; white-space:nowrap; }
 .slot.empty .sTag{ color:rgba(228,234,255,.35); }
 .slot .sTag.off{ color:rgba(255,150,150,.8); }
+/* 📤 1탭 초대 링크 버튼 (대기방 방 코드 아래 강조) */
+.inviteBtn{ width:100%; height:46px !important; font-family:var(--font-title) !important; font-size:17px !important; font-weight:800 !important;
+  border:2px solid #ffe9a0 !important; color:#2a1600 !important; background:linear-gradient(180deg,#ffe680,#ffb52e) !important;
+  box-shadow:0 4px 0 #b36f06 !important; }
+.inviteBtn:active{ transform:translateY(2px) !important; box-shadow:0 2px 0 #b36f06 !important; }
+/* 로비 하단 플로팅 토스트 (초대 링크 복사 · 입장 실패 안내) */
+.lobbyToast{ position:absolute; left:50%; bottom:16px; z-index:9; max-width:calc(100% - 28px); padding:10px 14px; border-radius:14px;
+  background:rgba(8,10,30,.95); border:1.5px solid #8ee7ff; color:#eaf6ff; font-size:12.5px; font-weight:900; text-align:center; line-height:1.38;
+  box-shadow:0 12px 28px rgba(0,0,0,.55); opacity:0; pointer-events:none; transform:translateX(-50%) translateY(8px); transition:opacity .16s, transform .16s; white-space:normal; }
+.lobbyToast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+.lobbyToast.bad{ border-color:#ff9a9a; color:#ffd0d0; }
+.lobbyToast.good{ border-color:#8dffc0; color:#d6ffe6; }
 
 /* ---------- 🏅 천층의 탑 100층 챕터 마일스톤 배지 · 승리 축하 배너 ---------- */
 .msBadge{
@@ -765,7 +777,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
       </div>
 
       <div class="onlineRow" id="onlineRow">
-        <button id="onlineBtn" type="button" aria-label="온라인 대전 열기 (최대 4인 난투)">🌐 온라인 대전</button>
+        <button id="onlineBtn" type="button" aria-label="온라인 대전 열기 (최대 6인 난투)">🌐 온라인 대전</button>
         <button id="feedbackBtn" type="button" aria-label="문의함 열기">💬 문의함</button>
       </div>
 
@@ -864,7 +876,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
     </div>
   </div>
 
-  <!-- 🌐 온라인 대전 (⚔️ 1:1 · 👑 최대 4인 난투) 로비 -->
+  <!-- 🌐 온라인 대전 (⚔️ 1:1 · 👑 2~6인 난투 · ?room= 초대 링크) 로비 -->
   <div id="onlineLobby" class="overlay hidden" role="dialog" aria-modal="true" aria-label="온라인 대전 로비">
     <div class="lobbySheet">
       <div class="lobbyHead">
@@ -876,7 +888,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         <div class="lobbyStatus"><span class="lobbyDot" id="lobbyDot"></span><span id="lobbyStatusTxt">서버 연결 안 됨 — 로컬 서버 실행 또는 배포 URL 입력 필요</span></div>
         <div class="olModes" id="olModes" role="group" aria-label="온라인 모드">
           <button type="button" id="olModeDuel" data-mode="duel">⚔️ 1:1</button>
-          <button type="button" id="olModeBrawl" data-mode="brawl" class="on">👑 4인 난투</button>
+          <button type="button" id="olModeBrawl" data-mode="brawl" class="on">👑 6인 난투</button>
         </div>
         <div class="lobbyRow">
           <span class="lobbyLbl">닉네임</span>
@@ -901,11 +913,14 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
           <button type="button" data-cap="2">2명</button>
           <button type="button" data-cap="3">3명</button>
           <button type="button" data-cap="4" class="on">4명</button>
+          <button type="button" data-cap="5">5명</button>
+          <button type="button" data-cap="6">6명</button>
         </div>
         <button id="createRoomBtn" class="lobbyBtn blue hideOnWait" type="button">🏠 친구 방 만들기</button>
         <div id="roomCard" class="roomCard hidden">
-          <div class="roomTop"><span class="roomHint" id="roomHint">친구에게 이 4자리 코드를 알려 주세요!</span><span class="roomCount" id="roomCount">1/4</span></div>
+          <div class="roomTop"><span class="roomHint" id="roomHint">친구에게 이 4자리 코드를 알려 주세요!</span><span class="roomCount" id="roomCount">1/6</span></div>
           <div class="roomCodeTxt" id="roomCodeTxt">0000</div>
+          <button id="inviteBtn" class="lobbyBtn inviteBtn" type="button">📤 친구 바로 초대</button>
           <div class="slotGrid" id="slotGrid"></div>
           <div class="lobbyRow" style="width:100%">
             <button id="copyCodeBtn" class="lobbyBtn sm" type="button" style="flex:1">📋 코드 복사</button>
@@ -922,8 +937,9 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
           <button id="friendsBtn" class="lobbyBtn" type="button">👥 친구 추가</button>
         </div>
         <div class="lobbyMsg" id="lobbyMsg" role="status"></div>
-        <p class="lobbyFoot">👑 최대 4인 온라인 난투 · 1위 +30 LP / 2위 +5 / 3위 −5 / 4위 −10 · 1:1 승리 +20 · 패배 −10 (0 LP 아래로는 안 내려가요)</p>
+        <p class="lobbyFoot">👑 2~6인 온라인 난투 · 1:1 승리 +20 · 패배 −10 · 난투 1~3위는 LP·P 보상 (3인 1위 +25 LP·+20 P · 4인 1위 +30 LP·+30 P · 5인 1위 +32 LP·+35 P · 6인 1위 +35 LP·+40 P · 0 LP 바닥)</p>
       </div>
+      <div id="lobbyToast" class="lobbyToast" role="status" aria-live="polite"></div>
       <div id="lbPanel" class="lbPanel hidden" role="dialog" aria-modal="true" aria-label="글로벌 랭킹">
         <div class="shopHead">
           <h2 class="shopTitle" style="flex:1">🏆 랭킹</h2>
@@ -1010,7 +1026,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">롤 10티어(LP)는 어떻게 오르나요?</span><span class="qArrow">▼</span></button>
-          <div class="qnaA"><b>🪨 아이언(0 LP)</b>부터 <b>⚔️ 그랜드마스터(850 LP)</b>를 거쳐 <b>👑 챌린저(1000 LP)</b>까지 100 LP 단위 10티어예요. 1 vs AI · 🗼 천층의 탑 · 온라인 1:1 / 👑 4인 난투의 승패와 난이도, 보스 격파, 연승 보너스로 오르내리고, <b>0 LP 아래로는 내려가지 않아요</b>.</div>
+          <div class="qnaA"><b>🪨 아이언(0 LP)</b>부터 <b>⚔️ 그랜드마스터(850 LP)</b>를 거쳐 <b>👑 챌린저(1000 LP)</b>까지 100 LP 단위 10티어예요. 1 vs AI · 🗼 천층의 탑 · 온라인 1:1 / 👑 2~6인 난투의 승패와 난이도, 보스 격파, 연승 보너스로 오르내리고, <b>0 LP 아래로는 내려가지 않아요</b>.</div>
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">진동이 안 울려요! / 소리가 안 나요!</span><span class="qArrow">▼</span></button>
@@ -1022,7 +1038,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">🌍 나라 국기 세트는 뭐예요?</span><span class="qArrow">▼</span></button>
-          <div class="qnaA">상점의 <b>🌍 나라</b> 탭에서 <b>🇰🇷 한국 · 🇺🇸 미국 · 🇯🇵 일본 · 🇫🇷 프랑스 · 🇬🇧 영국 · 🇩🇪 독일 · 🇧🇷 브라질 · 🇨🇦 캐나다 · 🇪🇸 스페인 · 🇮🇹 이탈리아</b> 10개국 국기를 <b>300~450 P</b>로 살 수 있어요. 전부 캔버스 벡터로 직접 그린 <b>외형 전용(능력치 0)</b>이고, 장착하면 온라인 2~4인 난투에서 다른 친구들에게도 국기가 보여요! <b>🛠️ 개발자 모드</b>의 전체 해금(테스트)으로도 모두 열려요.</div>
+          <div class="qnaA">상점의 <b>🌍 나라</b> 탭에서 <b>🇰🇷 한국 · 🇺🇸 미국 · 🇯🇵 일본 · 🇫🇷 프랑스 · 🇬🇧 영국 · 🇩🇪 독일 · 🇧🇷 브라질 · 🇨🇦 캐나다 · 🇪🇸 스페인 · 🇮🇹 이탈리아</b> 10개국 국기를 <b>300~450 P</b>로 살 수 있어요. 전부 캔버스 벡터로 직접 그린 <b>외형 전용(능력치 0)</b>이고, 장착하면 온라인 2~6인 난투에서 다른 친구들에게도 국기가 보여요! <b>🛠️ 개발자 모드</b>의 전체 해금(테스트)으로도 모두 열려요.</div>
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">💎 크리스탈은 어떻게 충전하나요?</span><span class="qArrow">▼</span></button>
@@ -1038,7 +1054,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         </div>
         <div class="qnaItem">
           <button type="button" class="qnaQ" aria-expanded="false"><span class="qMark">Q</span><span class="qTxt">친구랑 온라인으로 어떻게 붙어요?</span><span class="qArrow">▼</span></button>
-          <div class="qnaA"><b>🌐 온라인 대전</b>에서 <b>⚔️ 1:1</b> 또는 <b>👑 4인 난투</b> 모드를 고르세요. <b>🏠 친구 방 만들기</b>(2/3/4명 선택)로 4자리 코드를 만들면 4슬롯 대기방에 <b>1/4→4/4</b> 인원이 실시간으로 차고, 2명 이상 모이면 방장이 <b>⚔️ 지금 시작</b>을 누를 수 있어요(정원이 차면 자동 시작!). 친구는 <b>🔑 코드 입장</b>에 그 번호를 넣으면 돼요. 모르는 사람과는 <b>⚡ 빠른 매칭</b>을 쓰면 되고, 4인 난투 빠른 매칭은 2명 이상 모이면 <b>⚔️ 지금 시작</b> 버튼이 뜨며 최대 8초 뒤 자동으로 시작돼요. 난투에서는 링 밖으로 나간 사람부터 <b>탈락</b>, 마지막 1명이 라운드 승리(3판 2선승)이고 탈락하면 라운드가 끝날 때까지 <b>관전 중...</b>으로 지켜봐요. 중간에 연결이 끊겨도 그 사람만 <b>이탈</b> 처리되고 남은 인원은 계속 싸워요. 보상은 <b>1위 +30 LP·+30 P</b> / 2위 +5 LP·+8 P / 3위 −5 LP / 4위 −10 LP(0 LP 바닥)예요.</div>
+          <div class="qnaA"><b>🌐 온라인 대전</b>에서 <b>⚔️ 1:1</b> 또는 <b>👑 6인 난투</b> 모드를 고르세요. <b>🏠 친구 방 만들기</b>(<b>2 / 3 / 4 / 5 / 6명</b> 선택)로 4자리 코드를 만들면 <b>2~6슬롯 대기방</b>에 <b>1/6→6/6</b> 인원이 실시간으로 차고, 2명 이상 모이면 방장이 <b>▶ ⚔️ 지금 시작</b>을 누를 수 있어요(정원이 차면 자동 시작!). 대기방의 <b>📤 친구 바로 초대</b> 버튼을 누르면 <b>?room=코드</b> 1탭 초대 링크가 카톡·공유로 전해지고, 링크를 연 친구는 자동으로 온라인 로비에 들어가 그 방에 바로 입장돼요. 친구는 <b>🔑 코드 입장</b>에 번호를 넣어도 돼요. 모르는 사람과는 <b>⚡ 빠른 매칭</b>을 쓰면 되고, 2~6인 난투 빠른 매칭은 2명 이상 모이면 <b>⚔️ 지금 시작</b> 버튼이 뜨며 6명이 차면 즉시, 아니면 최대 8초 뒤 자동으로 시작돼요. 난투에서는 링 밖으로 나간 사람부터 <b>탈락</b>, 마지막 1명이 라운드 승리(3판 2선승)이고 탈락하면 라운드가 끝날 때까지 <b>관전 중...</b>으로 지켜봐요. 중간에 연결이 끊겨도 그 사람만 <b>이탈</b> 처리되고 남은 인원은 계속 싸워요. 보상은 3인 1위 +25·2위 +3·3위 −8 / 4인 1위 +30·2위 +5·3위 −5·4위 −10 / <b>5인 1위 +32 LP·+35 P, 2위 +10 LP·+12 P, 3위 +4 P, 4위 −5, 5위 −10</b> / <b>6인 1위 +35 LP·+40 P, 2위 +15 LP·+18 P, 3위 +3 LP·+6 P, 4위 −3, 5위 −6, 6위 −12</b> (0 LP 바닥)예요.</div>
         </div>
       </div>
       <p class="fbFoot" id="fbFoot">문의는 개발자가 직접 확인해요 · 소중한 의견 감사합니다!</p>
@@ -2678,8 +2694,10 @@ function computeLayout(){
     L.pillTop = { x: W / 2, y: safe.t + 8, w: pw, h: 36, rot: Math.PI, self: 1 };
     L.pillBottom = { x: W / 2, y: H - safe.b - 8 - 36, w: pw, h: 36, rot: 0, self: 0 };
   } else if (G.mode === 'online'){
-    // 🌐 온라인 2~4인: 상단 헤더(26) + 참가자 미니 필(38) 자리 확보 → 링 영역은 그 아래부터
-    var topO = safe.t + 74, botO = H - safe.b - 150;
+    // 🌐 온라인 2~6인: 상단 헤더(26) + 참가자 미니 필 자리 확보 → 링 영역은 그 아래부터
+    //  2~4인 = 1줄(38px) → 헤더 아래 74 / 5~6인 = 3열×2줄 컴팩트(30px×2+3) → 헤더 아래 99
+    var oN = (G.ents && G.ents.length) || 0;
+    var topO = safe.t + (oN >= 5 ? 99 : 74), botO = H - safe.b - 150;
     L.cy = (topO + botO) / 2;
     L.R0 = Math.max(70, Math.min(W * 0.452, (botO - topO) / 2 - 6));
     L.controls.push({ type:'stick', player:0, zone:[0, H * 0.5, W * 0.6, H],
@@ -3603,7 +3621,7 @@ function onlineBeginRingout(loserLocal, draw, winnerLocal){
     var wSeat = seatOfLocal(r.winner);
     NET.rw[wSeat] = (NET.rw[wSeat] || 0) + 1;
     G.match.p1 = NET.rw[seatOfLocal(0)] || 0; G.match.p2 = NET.rw[seatOfLocal(1)] || 0;
-    G.dotPop = G.dotPop || [0, 0, 0, 0]; G.dotPop[r.winner] = 1;
+    G.dotPop = G.dotPop || [0, 0, 0, 0, 0, 0]; G.dotPop[r.winner] = 1;
     var multi = G.ents.length > 2;
     G.banner = { text: multi ? 'LAST STANDING!' : 'RING OUT!', sub: multi ? ((Wn && Wn.name ? Wn.name : '승자') + ' 라운드 승리!') : undefined, t: 0, dur: 1.45 };
   } else {
@@ -3780,12 +3798,23 @@ function showWin(){
     var nP = standings.length;
     var rank = standings.indexOf(oSeat) + 1;
     if (rank < 1) rank = nP;
-    var LP_GAIN = nP <= 2 ? [20, -10] : (nP === 3 ? [25, 3, -8] : [30, 5, -5, -10]);
-    var P_GAIN  = nP <= 2 ? [0, 0] : (nP === 3 ? [20, 5, 0] : [30, 8, 0, 0]);
+    // 보상표 (0 LP 바닥) — 2/3/4인 기존 스케일 유지 + 5인·6인 난투 신규
+    //   5인: 1위 +32 LP·+35 P / 2위 +10 LP·+12 P / 3위 0 LP·+4 P / 4위 −5 LP / 5위 −10 LP
+    //   6인: 1위 +35 LP·+40 P / 2위 +15 LP·+18 P / 3위 +3 LP·+6 P / 4위 −3 LP / 5위 −6 LP / 6위 −12 LP
+    var LP_GAIN = nP <= 2 ? [20, -10]
+      : (nP === 3 ? [25, 3, -8]
+      : (nP === 4 ? [30, 5, -5, -10]
+      : (nP === 5 ? [32, 10, 0, -5, -10]
+      : [35, 15, 3, -3, -6, -12])));
+    var P_GAIN  = nP <= 2 ? [0, 0]
+      : (nP === 3 ? [20, 5, 0]
+      : (nP === 4 ? [30, 8, 0, 0]
+      : (nP === 5 ? [35, 12, 4, 0, 0]
+      : [40, 18, 6, 0, 0, 0])));
     var dLp = LP_GAIN[Math.min(rank - 1, LP_GAIN.length - 1)];
     var dPts = P_GAIN[Math.min(rank - 1, P_GAIN.length - 1)];
     e.lpDelta = dLp; e.matchPts = dPts; e.total = dPts;
-    if (dPts > 0) shop.points += dPts;         // 1위·2위 P 보상 (3~4인 난투)
+    if (dPts > 0) shop.points += dPts;         // 1~3위 P 보상 (3~6인 난투)
     if (rank === 1){
       shop.wins++; shop.aiStreak = 0;
       winTitle.textContent = nP <= 2 ? '🏆 온라인 승리!' : '👑 난투 1위! 최후의 1인!';
@@ -3794,7 +3823,7 @@ function showWin(){
       shop.losses++;
       if (nP <= 2){ winTitle.textContent = '아쉽다… 패배'; winEmoji.textContent = '💥'; }
       else {
-        winTitle.textContent = rank === 2 ? '🥈 난투 2위!' : (rank === 3 ? '🥉 난투 3위' : '난투 4위…');
+        winTitle.textContent = rank === 2 ? '🥈 난투 2위!' : (rank === 3 ? '🥉 난투 3위' : ('난투 ' + rank + '위…'));
         winEmoji.textContent = rank === 2 ? '🥈' : (rank === 3 ? '🥉' : '💥');
       }
     }
@@ -6267,47 +6296,52 @@ function drawOnlineHUD(){
   ctx.fillStyle = NET.ping > 250 ? '#ffb0b0' : '#9be9ff';
   ctx.fillText('📶 ' + (NET.ping > 0 ? NET.ping + 'ms' : '--ms'), hx + p.w - 14, hy + 1);
   ctx.restore();
-  // ── 참가자 미니 스코어 필 (2~4개) ──
-  var gap = 4, py = p.y + p.h + 3, ph = 38;
-  var pw = Math.floor((W - 12 - gap * (n - 1)) / n);
+  // ── 참가자 미니 스코어 필 (2~4인 = 1줄 · 5~6인 = 3열×2줄 컴팩트 그리드) ──
+  var grid = n >= 5;
+  var cols = grid ? 3 : n;
+  var gap = 4, gapY = 3, py0 = p.y + p.h + 3, ph = grid ? 30 : 38;
+  var pw = Math.floor((W - 12 - gap * (cols - 1)) / cols);
   var rwMax = 0;
   for (var q = 0; q < n; q++){ rwMax = Math.max(rwMax, NET.rw[seatOfLocal(q)] || 0); }
   for (var j = 0; j < n; j++){
     var e = G.ents[j];
-    var px = 6 + j * (pw + gap);
+    var colI = grid ? (j % 3) : j, rowI = grid ? Math.floor(j / 3) : 0;
+    var px = 6 + colI * (pw + gap);
+    var py = py0 + rowI * (ph + gapY);
     var rw = NET.rw[seatOfLocal(j)] || 0;
     var mine = j === 0;
     var outNow = e.falling || e.gone;
     ctx.save();
     ctx.globalAlpha = outNow ? 0.55 : 1;
-    roundRect(px, py, pw, ph, 10);
+    roundRect(px, py, pw, ph, grid ? 9 : 10);
     ctx.fillStyle = mine ? 'rgba(28,32,80,0.9)' : 'rgba(12,14,40,0.76)'; ctx.fill();
     ctx.lineWidth = mine ? 2.2 : 1.4;
     ctx.strokeStyle = mine ? hexA(e.color, 0.95) : 'rgba(255,255,255,0.22)';
     ctx.stroke();
     // 색 점 + 닉네임
-    ctx.beginPath(); ctx.arc(px + 9, py + 12, 4.5, 0, TAU);
+    var dotX = px + (grid ? 8 : 9), dotY = py + (grid ? 10 : 12);
+    ctx.beginPath(); ctx.arc(dotX, dotY, grid ? 4 : 4.5, 0, TAU);
     ctx.fillStyle = e.color; ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.font = '900 10.5px Pretendard, sans-serif';
+    ctx.font = grid ? '900 10px Pretendard, sans-serif' : '900 10.5px Pretendard, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = mine ? '#ffffff' : 'rgba(240,244,255,0.94)';
-    ctx.fillText(fitText((mine ? '나·' : '') + (e.name || (mine ? '나' : '상대')), pw - 30), px + 16, py + 12);
+    ctx.fillText(fitText((mine ? '나·' : '') + (e.name || (mine ? '나' : '상대')), pw - (grid ? 36 : 30)), dotX + 7, dotY + 0.5);
     // 라운드 승리 점 2개 (오른쪽 위)
     for (var d = 0; d < 2; d++){
-      var dxp = px + pw - 16 + d * 8, dyp = py + 12;
-      ctx.beginPath(); ctx.arc(dxp, dyp, 2.9, 0, TAU);
+      var dxp = px + pw - (grid ? 14 : 16) + d * (grid ? 7 : 8), dyp = dotY;
+      ctx.beginPath(); ctx.arc(dxp, dyp, grid ? 2.5 : 2.9, 0, TAU);
       if (d < rw){ ctx.fillStyle = (rwMax >= 2 && rw >= rwMax) ? '#ffe27a' : e.color; ctx.fill(); }
       else { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.2; ctx.stroke(); }
     }
     // 에너지 바 + 수치
-    var bx = px + 6, by = py + 23, bw = pw - 34, bh = 6;
+    var bx = px + (grid ? 5 : 6), by = py + (grid ? 18 : 23), bw = pw - (grid ? 32 : 34), bh = grid ? 5 : 6;
     roundRect(bx, by, bw, bh, 3); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
     var en = Math.max(0, Math.min(100, Math.round(e.energy)));
     if (en > 0 && !outNow){ roundRect(bx, by, Math.max(3, bw * en / 100), bh, 3); ctx.fillStyle = energyColor(en); ctx.fill(); }
-    ctx.font = '900 9.5px Pretendard, sans-serif';
+    ctx.font = grid ? '900 9px Pretendard, sans-serif' : '900 9.5px Pretendard, sans-serif';
     ctx.textAlign = 'right'; ctx.fillStyle = outNow ? '#ffb0b0' : '#ffffff';
-    ctx.fillText(e.gone ? '이탈' : (e.falling ? '탈락' : ('❤' + en)), px + pw - 5, by + bh / 2 + 0.5);
+    ctx.fillText(e.gone ? '이탈' : (e.falling ? '탈락' : ('❤' + en)), px + pw - (grid ? 4 : 5), by + bh / 2 + 0.5);
     ctx.restore();
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -6338,7 +6372,7 @@ function drawSpectatorOverlay(){
   if (G.round.state === 'ringout') return;
   var L = G.L, aliveN = 0;
   for (var i = 0; i < G.ents.length; i++){ if (!G.ents[i].falling && !G.ents[i].gone) aliveN++; }
-  var w = Math.min(230, L.W - 60), h = 24, x = L.W / 2 - w / 2, y = (safe.t || 0) + 74;
+  var w = Math.min(230, L.W - 60), h = 24, x = L.W / 2 - w / 2, y = (safe.t || 0) + (G.ents.length >= 5 ? 103 : 74);
   ctx.save();
   roundRect(x, y, w, h, h / 2);
   ctx.fillStyle = 'rgba(8,10,30,0.84)'; ctx.fill();
@@ -6805,6 +6839,8 @@ var fbMessage = $('#fbMessage'), fbCounter = $('#fbCounter'), fbContact = $('#fb
 var fbRetryBtn = $('#fbRetryBtn'), fbDiscardBtn = $('#fbDiscardBtn'), fbSubmit = $('#fbSubmit'), fbFoot = $('#fbFoot');
 var pingBadge = $('#pingBadge'), netNotice = $('#netNotice'), netNoticeEmoji = $('#netNoticeEmoji'), netNoticeTitle = $('#netNoticeTitle'), netNoticeSub = $('#netNoticeSub'), netNoticeOk = $('#netNoticeOk');
 var olModesEl = $('#olModes'), lobbyBodyEl = $('#lobbyBody'), poolBox = $('#poolBox'), poolInfoEl = $('#poolInfo'), poolStartBtn = $('#poolStartBtn'), capRowEl = $('#capRow'), startRoomBtn = $('#startRoomBtn'), slotGridEl = $('#slotGrid'), roomCountEl = $('#roomCount'), roomHintEl = $('#roomHint');
+var inviteBtn = $('#inviteBtn'), lobbyToastEl = $('#lobbyToast');
+var MAX_BRAWL_PLAYERS = 6;   // 👑 2~6인 온라인 난투
 
 var NET = {
   ws: null, url: '', apiBase: '', connected: false, connecting: false, manualClose: false,
@@ -6813,12 +6849,13 @@ var NET = {
   inMatch: false, active: false, prevMode: null,
   ping: 0, pingTimer: 0,
   queueing: false, roomWaiting: false,
-  // 👑 최대 4인 온라인 난투
+  // 👑 2~6인 온라인 난투
   maxPlayers: 2, roomMode: 'duel', hostSeat: 0, room: null, members: [],
-  matchSeats: [], entSeat: [0], rw: [0, 0, 0, 0], eo: [], goneSeats: {}, result: null,
+  matchSeats: [], entSeat: [0], rw: [0, 0, 0, 0, 0, 0], eo: [], goneSeats: {}, result: null,
   remoteInputs: {},
-  olMode: 'brawl', createCap: 4,          // 로비에서 고른 모드 / 친구 방 인원
-  poolCount: 0, poolDeadline: 0,          // 👑 난투 빠른 매칭 풀 상태
+  olMode: 'brawl', createCap: 4,          // 로비에서 고른 모드 / 친구 방 인원 (2~6)
+  poolCount: 0, poolDeadline: 0,          // 👑 난투 빠른 매칭 풀 상태 (최대 6명)
+  pendingJoin: '',                        // 🔗 ?room=XXXX 1탭 초대 링크로 열렸을 때 자동 입장할 방 코드
   snapsIn: 0, snapsOut: 0, lastSnap: null, snapSeq: 0, snapAcc: 0, clock: 0,
   inAcc: 0, lastSentState: '',
   remoteInput: { x: 0, y: 0, dash: false, dx: 0, dy: 0 },
@@ -6943,6 +6980,102 @@ function lobbyMsg(text, kind){
   lobbyMsgEl.className = 'lobbyMsg' + (kind ? ' ' + kind : '');
   lobbyMsgEl.textContent = text || '';
 }
+var lobbyToastTimer = 0;
+function lobbyToast(text, kind){
+  if (!lobbyToastEl) return;
+  lobbyToastEl.textContent = text || '';
+  lobbyToastEl.className = 'lobbyToast' + (kind ? ' ' + kind : '') + (text ? ' show' : '');
+  clearTimeout(lobbyToastTimer);
+  if (text) lobbyToastTimer = setTimeout(function(){ lobbyToastEl.className = 'lobbyToast'; }, 3200);
+}
+/* ---------- 📤 1탭 초대 링크 (?room=XXXX) ---------- */
+function inviteBaseUrl(){
+  var prefs = loadNetPrefs();
+  if (prefs.server){
+    var r = resolveServer(prefs.server);
+    if (r && r.api) return String(r.api).replace(/\/+$/, '');
+  }
+  if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin;
+  return '';
+}
+function inviteUrlFor(code){
+  var base = inviteBaseUrl();
+  return base ? (base + '/?room=' + code) : '';
+}
+function invitePayload(){
+  var code = String(NET.roomCode || '');
+  var mp = (NET.room && NET.room.maxPlayers) || NET.maxPlayers || 2;
+  var url = inviteUrlFor(code);
+  var text = '💥 푸시 아레나(' + mp + '인 난투) 같이 하자! 링크 누르면 바로 입장돼!\n방 코드: ' + code + '\n' + url;
+  return { title: '푸시 아레나 초대', text: text, url: url, code: code, maxPlayers: mp };
+}
+function legacyCopyText(text){
+  try {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) { return false; }
+}
+function copyTextToClipboard(text){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(text).then(function(){ return true; }).catch(function(){ return legacyCopyText(text); });
+  }
+  return Promise.resolve(legacyCopyText(text));
+}
+function doInviteShare(){
+  ensureAudio(); sfxClick();
+  if (!NET.roomCode || !NET.roomWaiting){
+    lobbyMsg('먼저 친구 방을 만들어 주세요.', 'warn');
+    return;
+  }
+  var inv = invitePayload();
+  var copyFallback = function(){
+    copyTextToClipboard(inv.text).then(function(ok){
+      if (ok){
+        lobbyMsg('초대 링크 복사 완료! 카톡에 붙여 넣기만 하면 돼요!', 'good');
+        lobbyToast('📤 초대 링크 복사 완료! 카톡에 붙여 넣기만 하면 돼요!', 'good');
+      } else {
+        lobbyMsg('방 코드: ' + inv.code + ' — 링크 복사가 안 돼요. 코드를 직접 알려 주세요!', 'warn');
+        lobbyToast('⚠️ 링크 복사에 실패했어요. 방 코드 ' + inv.code + ' 를 알려 주세요.', 'bad');
+      }
+    });
+  };
+  if (navigator.share){
+    try {
+      var pr = navigator.share({ title: inv.title, text: inv.text, url: inv.url });
+      if (pr && typeof pr.then === 'function'){
+        pr.then(function(){
+          lobbyMsg('📤 초대 링크를 공유했어요! 링크를 누르면 바로 그 방에 입장돼요.', 'good');
+        }).catch(function(err){
+          if (err && err.name === 'AbortError'){ lobbyMsg('공유를 취소했어요.', ''); return; }
+          copyFallback();
+        });
+        return;
+      }
+    } catch (e) {}
+  }
+  copyFallback();
+}
+/* 🔗 ?room=XXXX 1탭 초대 링크: 페이지 로드 시 온라인 대전 로비를 열고 그 방에 자동 입장 */
+function consumeRoomInviteLink(){
+  var code = '';
+  try {
+    var mm = /[?&]room=(\d{4})(?:&|#|$)/.exec(location.search || '');
+    if (mm) code = mm[1];
+  } catch (e) {}
+  if (!code) return false;
+  try { if (window.history && history.replaceState) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}   // 새로고침 반복 방지
+  NET.pendingJoin = code;
+  if (G.screen === 'title' && !G.shopOpen){
+    openOnlineLobby();
+    lobbyMsg('🔗 초대 링크로 방 ' + code + ' 에 입장하는 중…', 'warn');
+  }
+  return true;
+}
 function profileColorHex(pr){
   pr = pr || {};
   var sk = pr.skin && SKIN_BY[pr.skin] ? SKIN_BY[pr.skin] : null;
@@ -6963,7 +7096,7 @@ function renderRoomCard(){
   if (count >= mp) roomHintEl.textContent = headNote + ' · 정원 가득! 곧 시작!';
   else if (count >= 2 && NET.seat !== room.hostSeat) roomHintEl.textContent = headNote + ' · 방장이 시작하길 기다리는 중…';
   else roomHintEl.textContent = headNote + ' · 코드를 알려 주세요!';
-  slotGridEl.style.setProperty('--cols', String(mp));
+  slotGridEl.style.setProperty('--cols', String(mp <= 4 ? mp : 3));   // 5~6인은 3열×2줄 (360px 폭에서도 닉네임 안 잘림)
   slotGridEl.innerHTML = '';
   var bySeat = {};
   mem.forEach(function(m){ bySeat[m.seat] = m; });
@@ -7000,13 +7133,13 @@ function updateLobbyUI(){
   $$('#capRow button').forEach(function(b){ b.classList.toggle('on', parseInt(b.dataset.cap, 10) === NET.createCap); });
   var poolOn = NET.queueing && NET.poolCount > 0;
   if (poolOn){
-    quickBtn.className = 'lobbyBtn danger'; quickBtn.textContent = '\u23F3 난투 상대 찾는 중… (' + NET.poolCount + '/4) · 누르면 취소'; quickBtn.disabled = false;
+    quickBtn.className = 'lobbyBtn danger'; quickBtn.textContent = '\u23F3 난투 상대 찾는 중… (' + NET.poolCount + '/' + MAX_BRAWL_PLAYERS + ') · 누르면 취소'; quickBtn.disabled = false;
     createRoomBtn.disabled = true;
   } else if (NET.queueing){
     quickBtn.className = 'lobbyBtn danger'; quickBtn.textContent = '\u23F3 상대 찾는 중… (누르면 취소)'; quickBtn.disabled = false;
     createRoomBtn.disabled = true;
   } else {
-    quickBtn.className = 'lobbyBtn primary'; quickBtn.textContent = brawl ? '\u26A1 빠른 매칭 · \uD83D\uDC51 4인 난투' : '\u26A1 빠른 매칭 · \u2694\uFE0F 1:1 듀얼'; quickBtn.disabled = !conn;
+    quickBtn.className = 'lobbyBtn primary'; quickBtn.textContent = brawl ? '\u26A1 빠른 매칭 · \uD83D\uDC51 6인 난투' : '\u26A1 빠른 매칭 · \u2694\uFE0F 1:1 듀얼'; quickBtn.disabled = !conn;
     createRoomBtn.disabled = !conn || NET.roomWaiting;
   }
   createRoomBtn.textContent = brawl ? ('\uD83C\uDFE0 친구 방 만들기 (' + NET.createCap + '명 난투)') : '\uD83C\uDFE0 친구 방 만들기 (1:1)';
@@ -7014,8 +7147,8 @@ function updateLobbyUI(){
   if (poolOn){
     var remain = NET.poolDeadline ? Math.max(0, Math.ceil((NET.poolDeadline - Date.now()) / 1000)) : 0;
     poolInfoEl.textContent = NET.poolCount >= 2
-      ? ('👑 난투 ' + NET.poolCount + '/4명 모임 · ' + (remain > 0 ? (remain + '초 뒤 자동 시작') : '곧 시작!'))
-      : '⏳ 난투 상대를 찾는 중… (1/4)';
+      ? ('👑 난투 ' + NET.poolCount + '/' + MAX_BRAWL_PLAYERS + '명 모임 · ' + (remain > 0 ? (remain + '초 뒤 자동 시작') : '곧 시작!'))
+      : ('⏳ 난투 상대를 찾는 중… (1/' + MAX_BRAWL_PLAYERS + ')');
     poolStartBtn.classList.toggle('hidden', NET.poolCount < 2);
     poolStartBtn.disabled = NET.poolCount < 2;
   }
@@ -7050,7 +7183,7 @@ function openOnlineLobby(){
   serverCfg.open = false;
   var pf = loadNetPrefs();
   NET.olMode = pf.olMode === 'duel' ? 'duel' : 'brawl';
-  NET.createCap = [2, 3, 4].indexOf(pf.createCap) >= 0 ? pf.createCap : 4;
+  NET.createCap = [2, 3, 4, 5, 6].indexOf(pf.createCap) >= 0 ? pf.createCap : 4;
   NET.room = null; NET.roomWaiting = false; NET.queueing = false; NET.poolCount = 0; NET.poolDeadline = 0;
   lobbyMsg('');
   updateLobbyUI();
@@ -7061,6 +7194,7 @@ function closeOnlineLobbyToTitle(){
   wsSend({ t: 'cancel_queue' });
   NET.inMatch = false; NET.active = false; NET.queueing = false; NET.roomWaiting = false; NET.seat = -1;
   NET.room = null; NET.poolCount = 0; NET.poolDeadline = 0; NET.rematchSeats = {};
+  NET.pendingJoin = '';
   FR.challenge = null;
   closeWs(true);
   onlineLobby.classList.add('hidden');
@@ -7090,6 +7224,7 @@ function wsConnect(){
   var target = resolveServer(loadNetPrefs().server);
   if (!target){
     setLobbyStatus('', '서버 연결 안 됨 — 로컬 서버 실행 또는 배포 URL 입력 필요');
+    if (NET.pendingJoin){ var pj0 = NET.pendingJoin; NET.pendingJoin = ''; lobbyMsg('🔗 초대 링크(방 ' + pj0 + ') 입장 실패 — 서버에 연결할 수 없어요. 서버 주소를 확인해 주세요.', 'bad'); lobbyToast('⚠️ 서버에 연결할 수 없어 초대 방에 입장하지 못했어요.', 'bad'); }
     updateLobbyUI(); return;
   }
   NET.url = target.ws; NET.apiBase = target.api;
@@ -7102,12 +7237,18 @@ function wsConnect(){
   sock.onopen = function(){
     if (NET.ws !== sock) return;
     NET.connected = true; NET.connecting = false;
-    setLobbyStatus('on', '서버 연결됨 · 실제 상대와 온라인 대전 (최대 4인 난투)');
+    setLobbyStatus('on', '서버 연결됨 · 실제 상대와 온라인 대전 (최대 6인 난투)');
     wsSend({ t: 'hello', profile: myProfile() });
     syncMyProfile();   // 친구 코드 · 랭킹 기록을 서버에 동기화 (닉네임/LP/최고 층)
     clearInterval(NET.pingTimer);
     NET.pingTimer = setInterval(wsPing, 2000);
     wsPing();
+    if (NET.pendingJoin){
+      // 🔗 ?room=XXXX 1탭 초대 링크 → 연결되자마자 그 방에 자동 입장
+      var pj = NET.pendingJoin; NET.pendingJoin = '';
+      lobbyMsg('🔗 초대 링크로 방 ' + pj + ' 에 입장하는 중…', 'warn');
+      wsSend({ t: 'join_room', code: pj, profile: myProfile() });
+    }
     updateLobbyUI();
   };
   sock.onmessage = function(ev){
@@ -7143,7 +7284,7 @@ function wsHandle(m){
     case 'queue_pool':
       NET.queueing = true; NET.poolCount = m.count || 1;
       NET.poolDeadline = m.remainMs ? (Date.now() + m.remainMs) : 0;
-      lobbyMsg(m.count >= 2 ? ('👑 난투 ' + m.count + '/4명 모임! 지금 시작하거나 잠시 기다리면 자동 시작돼요.') : '👑 난투 상대를 찾는 중이에요… (1/4)', 'warn');
+      lobbyMsg(m.count >= 2 ? ('👑 난투 ' + m.count + '/' + (m.maxPlayers || MAX_BRAWL_PLAYERS) + '명 모임! 지금 시작하거나 잠시 기다리면 자동 시작돼요.') : ('👑 난투 상대를 찾는 중이에요… (1/' + (m.maxPlayers || MAX_BRAWL_PLAYERS) + ')'), 'warn');
       updateLobbyUI();
       break;
     case 'queue_cancelled':
@@ -7174,6 +7315,10 @@ function wsHandle(m){
     }
     case 'room_error':
       lobbyMsg(m.message || '방에 들어갈 수 없어요.', 'bad');
+      if (m.code === 'FULL' || m.code === 'NOT_FOUND' || m.code === 'IN_PROGRESS' || m.code === 'BAD_CODE'){
+        // 🔗 초대 링크·코드 입장 실패 → 로비에 그대로 머문 채 명확한 토스트로 안내
+        lobbyToast('⚠️ ' + (m.message || '방에 들어갈 수 없어요.'), 'bad');
+      }
       if (NET.queueing && m.code === 'NEED_TWO'){ /* 풀은 유지 */ }
       break;
     case 'matched': handleMatched(m); break;
@@ -7208,11 +7353,18 @@ function onlineSpawn(seat, n){
     if (seat === 1) return { x: -0.5, y: 0.4, ix: 0.55, iy: -1 };
     return { x: 0.5, y: 0.4, ix: -0.55, iy: -1 };
   }
-  // 👑 4인 난투: 서로 뚜렷이 떨어진 네 모서리
-  if (seat === 0) return { x: -0.46, y: -0.46, ix: 1, iy: 1 };
-  if (seat === 1) return { x: 0.46, y: -0.46, ix: -1, iy: 1 };
-  if (seat === 2) return { x: -0.46, y: 0.46, ix: 1, iy: -1 };
-  return { x: 0.46, y: 0.46, ix: -1, iy: -1 };
+  if (n === 4){
+    // 👑 4인 난투: 서로 뚜렷이 떨어진 네 모서리 (정사각형)
+    if (seat === 0) return { x: -0.46, y: -0.46, ix: 1, iy: 1 };
+    if (seat === 1) return { x: 0.46, y: -0.46, ix: -1, iy: 1 };
+    if (seat === 2) return { x: -0.46, y: 0.46, ix: 1, iy: -1 };
+    return { x: 0.46, y: 0.46, ix: -1, iy: -1 };
+  }
+  // 👑 5~6인 난투: 링 안쪽 정다각형(5인 오각형 · 6인 육각형) 꼭짓점에 균등 배치 — 서로 겹침 0
+  var rad = 0.62;
+  var ang = -Math.PI / 2 + seat * (Math.PI * 2 / n);
+  var px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+  return { x: px, y: py, ix: -px / rad, iy: -py / rad };
 }
 function memberBySeat(seat){
   for (var i = 0; i < NET.members.length; i++){ if (NET.members[i].seat === seat) return NET.members[i]; }
@@ -7232,7 +7384,7 @@ function handleMatched(m){
   // 로컬 엔티티 순서: ent[0] = 나, ent[1..] = 나머지(자리 오름차순)
   NET.entSeat = [NET.seat];
   NET.members.slice().sort(function(a, b){ return a.seat - b.seat; }).forEach(function(x){ if (x.seat !== NET.seat) NET.entSeat.push(x.seat); });
-  NET.rw = new Array(Math.max(4, NET.maxPlayers)).fill(0);
+  NET.rw = new Array(Math.max(6, NET.maxPlayers)).fill(0);
   NET.eo = [];
   NET.goneSeats = {};
   NET.result = null;
@@ -7258,7 +7410,7 @@ function startOnlineMatch(isRematch){
   G.match = { p1: 0, p2: 0, winner: -1, aiSize: 'normal', aiP: null, stage: 0, boss: null };
   G.ringMul = 1;
   G.earn = { roundWins:0, roundPts:0, matchPts:0, streakPts:0, total:0, stagePts:0, lpBase:0, lpBonus:0, lpDelta:0, lp: shop.lp, promoted:false, promotedTier:null, stageCleared:false, firstClear:false };
-  G.fx = []; G.confetti = []; G.confettiT = 0; G.hitstop = 0; G.shake = 0; G.banner = null; G.lastHitFx = -10; G.lastBumpVib = -10; G.dotPop = [0, 0]; G.toast = null; G.item = null;
+  G.fx = []; G.confetti = []; G.confettiT = 0; G.hitstop = 0; G.shake = 0; G.banner = null; G.lastHitFx = -10; G.lastBumpVib = -10; G.dotPop = [0, 0, 0, 0, 0, 0]; G.toast = null; G.item = null;
   G.lastHitPos = { x: 0, y: 0 };
   G.paused = false;
   dbgIn[0] = null; dbgIn[1] = null;
@@ -7279,7 +7431,7 @@ function startOnlineMatch(isRematch){
   computeLayout();
   NET.snapAcc = 0; NET.snapSeq = 0; NET.snapsIn = 0; NET.snapsOut = 0; NET.inAcc = 0; NET.lastSnap = null;
   NET.eo = [];
-  if (isRematch){ NET.rw = new Array(Math.max(4, NET.maxPlayers)).fill(0); NET.result = null; }
+  if (isRematch){ NET.rw = new Array(Math.max(6, NET.maxPlayers)).fill(0); NET.result = null; }
   NET.rematchSeats = {}; NET.rematchMe = false; NET.rematchOpp = false;
   startRound(1);
   againBtn.disabled = false;
@@ -7471,7 +7623,7 @@ function sendSnap(){
   if (G.toast && NET.lastToastRef !== G.toast){ NET.toastSeq = (NET.toastSeq || 0) + 1; NET.lastToastRef = G.toast; }
   NET.snapSeq++;
   NET.snapsOut++;
-  // pl/cs 는 자리(seat 0..3) 순서 배열 — 2~4인 모두 같은 형식으로 동기화
+  // pl/cs 는 자리(seat 0..5) 순서 배열 — 2~6인 모두 같은 형식으로 동기화
   var pl = [], cs = [];
   for (var j = 0; j < n; j++){
     var seat = seatOfLocal(j);
@@ -7486,7 +7638,7 @@ function sendSnap(){
     wn: (typeof r.winner === 'number' && r.winner >= 0) ? seatOfLocal(r.winner) : -1,
     dr: r.draw ? 1 : 0,
     rr: +G.ringR.toFixed(4),
-    rw: (NET.rw || []).slice(0, Math.max(4, NET.maxPlayers)),
+    rw: (NET.rw || []).slice(0, Math.max(6, NET.maxPlayers)),
     eo: (NET.eo || []).slice(),
     sc: [NET.rw[0] || 0, NET.rw[1] || 0],
     pl: pl, cs: cs, a: pl[0], b: pl[1],
@@ -7576,7 +7728,7 @@ function handleSnap(m){
   var newRound = (m.rn !== prevRn) || (m.rs === 'intro' && prevState !== 'intro');
   if (newRound){
     r.n = m.rn; r.loser = -1; r.draw = false; r.t = 0; r.timer = 0; r.winner = -1;
-    G.dotPop = [0, 0, 0, 0];
+    G.dotPop = [0, 0, 0, 0, 0, 0];
     for (i = 0; i < n; i++){
       var ee = G.ents[i];
       ee.trail.length = 0; ee.falling = false; ee.fallT = 0; ee.spin = 0; ee.spinV = 0; ee.happy = false; ee.alive = true;
@@ -7993,7 +8145,7 @@ $$('#olModes button').forEach(function(b){
     if (NET.olMode === m) return;
     if (NET.queueing){ wsSend({ t: 'cancel_queue' }); NET.queueing = false; NET.poolCount = 0; NET.poolDeadline = 0; }
     NET.olMode = m; saveNetPrefs({ olMode: m });
-    lobbyMsg(m === 'brawl' ? '👑 4인 난투 모드 — 최대 4명이 마지막 1명까지 난투!' : '⚔️ 1:1 듀얼 모드 — 클래식 3판 2선승!', '');
+    lobbyMsg(m === 'brawl' ? '👑 6인 난투 모드 — 2~6명이 마지막 1명까지 난투!' : '⚔️ 1:1 듀얼 모드 — 클래식 3판 2선승!', '');
     updateLobbyUI();
   });
 });
@@ -8001,6 +8153,7 @@ $$('#capRow button').forEach(function(b){
   b.addEventListener('click', function(){
     ensureAudio(); sfxClick();
     NET.createCap = parseInt(b.dataset.cap, 10) || 4;
+    if (NET.createCap < 2 || NET.createCap > MAX_BRAWL_PLAYERS) NET.createCap = 4;
     saveNetPrefs({ createCap: NET.createCap });
     updateLobbyUI();
   });
@@ -8022,7 +8175,7 @@ $('#quickBtn').addEventListener('click', function(){
   var brawl = NET.olMode === 'brawl';
   NET.queueing = true;
   if (!brawl) lobbyMsg('1:1 상대를 찾는 중…', 'warn');
-  wsSend({ t: 'quick_match', profile: myProfile(), mode: NET.olMode, maxPlayers: brawl ? 4 : 2 });
+  wsSend({ t: 'quick_match', profile: myProfile(), mode: NET.olMode, maxPlayers: brawl ? MAX_BRAWL_PLAYERS : 2 });
   updateLobbyUI();
 });
 $('#createRoomBtn').addEventListener('click', function(){
@@ -8045,6 +8198,7 @@ $('#copyCodeBtn').addEventListener('click', function(){
     lobbyMsg('코드: ' + code, '');
   }
 });
+$('#inviteBtn').addEventListener('click', function(){ doInviteShare(); });
 $('#cancelRoomBtn').addEventListener('click', function(){
   sfxClick(); wsSend({ t: 'leave_room' });
   NET.roomWaiting = false; NET.roomCode = ''; NET.room = null; updateLobbyUI();
@@ -8127,6 +8281,7 @@ syncPointsUI();
 buildPreview();
 computeLayout();
 lastT = 0;
+consumeRoomInviteLink();   // 🔗 ?room=XXXX 1탭 초대 링크 → 온라인 로비 열고 자동 입장
 requestAnimationFrame(frame);
 
 /* small debug/verification hooks (no UI) */
@@ -8389,7 +8544,7 @@ window.__pa = {
       oppGone: NET.oppGone, ranked: NET.ranked, url: NET.url,
       maxPlayers: NET.maxPlayers, roomMode: NET.roomMode, hostSeat: NET.hostSeat, seats: (NET.entSeat || []).slice(),
       rw: (NET.rw || []).slice(), result: NET.result, olMode: NET.olMode, createCap: NET.createCap,
-      poolCount: NET.poolCount || 0, rematchSeats: Object.keys(NET.rematchSeats || {}),
+      poolCount: NET.poolCount || 0, rematchSeats: Object.keys(NET.rematchSeats || {}), pendingJoin: NET.pendingJoin || '',
       room: NET.room ? { code: NET.room.code, maxPlayers: NET.room.maxPlayers, mode: NET.room.mode, state: NET.room.state, hostSeat: NET.room.hostSeat,
         count: (NET.room.members || []).length, members: (NET.room.members || []).map(function(x){ return { seat: x.seat, nick: x.nick, connected: x.connected }; }) } : null };
   },
@@ -8406,6 +8561,11 @@ window.__pa = {
   lbState: function(){ return { scope: LB.scope, visible: !lbPanel.classList.contains('hidden'), rows: lbList.querySelectorAll('.lbRow').length, foot: lbFoot.textContent, html: lbList.textContent }; },
   openLeaderboard: function(scope){ openLeaderboard(scope); },
   openOnline: function(){ openOnlineLobby(); },
+  invitePayload: function(){ return invitePayload(); },
+  inviteUrl: function(){ return inviteUrlFor(NET.roomCode || '0000'); },
+  inviteClick: function(){ doInviteShare(); },
+  lobbyToastState: function(){ return { text: lobbyToastEl ? lobbyToastEl.textContent : '', show: !!(lobbyToastEl && lobbyToastEl.classList.contains('show')), cls: lobbyToastEl ? lobbyToastEl.className : '' }; },
+  lobbyMsgText: function(){ return lobbyMsgEl ? lobbyMsgEl.textContent : ''; },
   openFeedback: function(){ openFeedback(); },
   fbState: function(){ return { open: FB.open, tab: FB.tab, cat: FB.cat, draft: loadFbDraft(), status: fbStatusEl.textContent }; },
   setFbTab: function(t){ setFbTab(t); },
