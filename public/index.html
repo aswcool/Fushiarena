@@ -1676,8 +1676,11 @@ function ringOutLimit(e, R){
 
 // All lengths/speeds are normalized to the arena radius (=1) per second.
 // v4: TEMPO 0.80 applied to velocities + drags (identical trajectories, 25% slower & more readable). Hitstop/shake stay punchy via hitFX normalization.
+// v6: MOVE_SCALE 0.80 — player/AI walking speed & acceleration ×0.80 (20% slower walk; the ramp keeps its exact shape).
+//     Dash speed/drag, knockback, drag and the size ratios (small:normal:large = 1.40:1.08:0.72) are untouched.
+var MOVE_SCALE = 0.80;
 var PHYS = {
-  maxSpeed: 2.2 * TEMPO, accel: 15.0 * TEMPO, drag: 3.2 * TEMPO,
+  maxSpeed: 2.2 * TEMPO * MOVE_SCALE, accel: 15.0 * TEMPO * MOVE_SCALE, drag: 3.2 * TEMPO,
   dashSpeed: 3.4 * TEMPO, dashDrag: 5.6 * TEMPO, dashTime: 0.24 * 1.15, dashMass: 2.05,
   rest: 1.15, knock: 0.56, knockWalk: 0.30, vcap: 4.8 * TEMPO,
   sizeSoft: 0.20,   // 크기별 무게·파워가 넉백/에너지 감소에 반영되는 정도 (0=무시 ~ 1=그대로) — 손맛은 크게, 승률은 40~60% 밸런스
@@ -1693,7 +1696,7 @@ var STICK = {
   dz: 0.08,        // deadzone as a fraction of max travel
   curve: 1.35,     // r' = ((r - dz) / (1 - dz)) ^ curve
   smooth: 30,      // analog input smoothing rate (1/s) — ~33ms, snappy but jitter-free
-  follow: 0,       // v4: FIXED anchor — base ring never follows/drifts
+  follow: 0.25,    // v6: FLOATING anchor — pad anchors under the thumb on touch-down; an over-extended drag gently pulls the centre along
   visRate: 34      // visual pad glide rate (1/s)
 };
 // Haptic patterns (ms): navigator.vibrate takes a number or [on, off, on, ...].
@@ -2776,9 +2779,15 @@ function layoutSticks(){
     var st = sticks[i]; if (!st) continue;
     var c = stickCtl(i);
     if (!c || !G.L) continue;
-    // v4: fixed anchor — the pad always rests at its clean bottom-left / top-right position
-    st.baseX = c.restX; st.baseY = c.restY;
-    if (!st.active){ st.vbx = c.restX; st.vby = c.restY; st.kx = c.restX; st.ky = c.restY; }
+    // v6: floating anchor — at rest the pad sits at its clean bottom-left / top-right position;
+    // while held it keeps the touch-anchored centre (re-clamped inside the visible area so the ring never clips off-screen)
+    if (!st.active){
+      st.baseX = c.restX; st.baseY = c.restY;
+      st.vbx = c.restX; st.vby = c.restY; st.kx = c.restX; st.ky = c.restY;
+    } else {
+      st.baseX = clamp(st.baseX, safe.l + c.bs + 2, G.L.W - safe.r - c.bs - 2);
+      st.baseY = clamp(st.baseY, safe.t + c.bs + 2, G.L.H - safe.b - c.bs - 2);
+    }
   }
 }
 function resetSticks(){
@@ -3081,8 +3090,9 @@ function onPointerDown(ev){
     if (x >= z[0] && x <= z[2] && y >= z[1] && y <= z[3]){
       var st = sticks[c.player];
       if (st.active) continue;
-      // v4: FIXED anchor — base ring stays put; the thumb vector is measured from the resting pad centre
-      var bx = c.restX, by = c.restY;
+      // v6: FLOATING anchor — the pad appears where the thumb landed (clamped inside the visible area so the ring never clips off-screen)
+      var bx = clamp(x, safe.l + c.bs + 2, L.W - safe.r - c.bs - 2);
+      var by = clamp(y, safe.t + c.bs + 2, L.H - safe.b - c.bs - 2);
       st.active = true; st.pid = ev.pointerId;
       st.baseX = bx; st.baseY = by;
       var dx0 = x - bx, dy0 = y - by;
@@ -3106,10 +3116,21 @@ function onPointerMove(ev){
   var pt = stagePoint(ev);
   var c = stickCtl(p.player);
   var maxR = (c && c.maxR) || (G.L && G.L.stickMax) || 55;
-  // v4: fixed anchor — no centre drift; only the inner knob moves, clamped cleanly to max radius
+  // v6: floating anchor — the vector is measured from the touch-anchored centre; an over-extended drag
+  // gently drags the centre along (radially, so the angle holds) and is kept inside the visible area
   var dx = pt.x - st.baseX, dy = pt.y - st.baseY;
   var d = Math.hypot(dx, dy);
-  if (d > maxR){ dx = dx / d * maxR; dy = dy / d * maxR; }
+  if (d > maxR){
+    if (STICK.follow > 0){
+      var over = d - maxR, nx = dx / d, ny = dy / d;
+      var lim = (c ? c.bs : 0) + 2;
+      st.baseX = clamp(st.baseX + nx * over * STICK.follow, safe.l + lim, G.L.W - safe.r - lim);
+      st.baseY = clamp(st.baseY + ny * over * STICK.follow, safe.t + lim, G.L.H - safe.b - lim);
+      dx = pt.x - st.baseX; dy = pt.y - st.baseY;
+      d = Math.hypot(dx, dy) || 1;
+    }
+    if (d > maxR){ dx = dx / d * maxR; dy = dy / d * maxR; }
+  }
   st.dx = dx; st.dy = dy;
   st.raw = Math.min(1, Math.hypot(dx, dy) / maxR);
   st.kx = st.baseX + dx; st.ky = st.baseY + dy;
@@ -8743,7 +8764,7 @@ window.__pa = {
     pillTop: G.L.pillTop, pillBottom: G.L.pillBottom,
     controls: G.L.controls.map(function(c){ return { type: c.type, player: c.player, cx: c.cx, cy: c.cy, r: c.r, restX: c.restX, restY: c.restY, bs: c.bs, maxR: c.maxR, zone: c.zone }; }) }; },
   toggleVib: function(){ toggleVib(); },
-  consts: { STICK: STICK, VIB: VIB, PILL: PILL, TEMPO: TEMPO, DMG: DMG, ITEM: ITEM, ITEM_DEF: ITEM_DEF, ITEM_KINDS: ITEM_KINDS, ITEM_KINDS_ALL: ITEM_KINDS_ALL },
+  consts: { STICK: STICK, VIB: VIB, PILL: PILL, TEMPO: TEMPO, MOVE_SCALE: MOVE_SCALE, DMG: DMG, ITEM: ITEM, ITEM_DEF: ITEM_DEF, ITEM_KINDS: ITEM_KINDS, ITEM_KINDS_ALL: ITEM_KINDS_ALL },
   sizes: SIZES, colors: COLORS, phys: PHYS, diff: DIFF,
   tiers: TIERS, bosses: BOSSES,
   catalog: { hats: HATS, glasses: GLASSES, wings: WINGS, patterns: PATTERNS, trails: TRAILS, skins: SKIN_LIST, planets: PLANET_LIST },
