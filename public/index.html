@@ -2996,6 +2996,7 @@ function tryDash(pi){
   if (G.mode === 'online' && NET.role === 'guest'){
     // 게스트: 실제 대시 물리·쿨다운·판정은 호스트가 시뮬레이션. 방향과 대시 요청만 즉시 전송
     wsSend({ t:'input', x: +(e.input.x || 0).toFixed(3), y: +(e.input.y || 0).toFixed(3), dash: true, dx: +dx.toFixed(3), dy: +dy.toFixed(3) });
+    NET.pendDash = { p: netPerfNow(), dx: +dx.toFixed(3), dy: +dy.toFixed(3) };   // 로컬 예측 대시에도 사용
     e.btnPress = 1; e.faceT = Math.max(e.faceT, 0.30);
     e.dashCd = Math.max(e.dashCd, e.dashCharges > 0 ? 0 : e.sz.cd * themeDashCdMul());
     spawnShock(e.x - dx * e.rn * 0.7, e.y - dy * e.rn * 0.7, e.rn * 0.4, e.rn * 2.3, e.color, 0.28, 5);
@@ -6841,13 +6842,24 @@ var pingBadge = $('#pingBadge'), netNotice = $('#netNotice'), netNoticeEmoji = $
 var olModesEl = $('#olModes'), lobbyBodyEl = $('#lobbyBody'), poolBox = $('#poolBox'), poolInfoEl = $('#poolInfo'), poolStartBtn = $('#poolStartBtn'), capRowEl = $('#capRow'), startRoomBtn = $('#startRoomBtn'), slotGridEl = $('#slotGrid'), roomCountEl = $('#roomCount'), roomHintEl = $('#roomHint');
 var inviteBtn = $('#inviteBtn'), lobbyToastEl = $('#lobbyToast');
 var MAX_BRAWL_PLAYERS = 6;   // 👑 2~6인 온라인 난투
+/* 🌐 온라인 네트코드 튜닝 — 200ms RTT(한국↔해외 서버) + 지터에서도 부드럽게 */
+var NET_SNAP_HZ = 36;                      // 호스트 스냅샷 전송률 (고정 누적기 · 30~40Hz)
+var NET_SNAP_DT = 1 / NET_SNAP_HZ;
+var NET_INTERP_MS = 50;                    // 리모트 보간 플레이아웃 버퍼 (스냅샷 약 2개분 · 지터 흡수)
+var NET_EXTRAP_MS = 180;                   // 버퍼가 비었을 때 속도 데드레커닝 최대 연장
+var NET_POS_RATE = 36;                     // 리모트 위치 지수 스무딩 (1/s · dt 독립)
+var NET_SNAP_JUMP = 0.32;                  // 이보다 큰 오차는 순간이동(라운드 리셋 등) → 즉시 스냅
+var NET_PRED_RATE = 8;                     // 내 파이터 예측 오차 보정 수렴 속도 (1/s) — 지터로 들쭉날쭉하지 않게 완만히
+var NET_PRED_SLEW = 0.22;                  // 예측 보정 이동 속도 상한 (units/s) — 프레임당 보정 이동을 일정하게 제한
+var NET_PRED_MAX_ERR = 0.42;               // 내 파이터 예측 오차가 이보다 크면 즉시 스냅
+var NET_INPUT_KEEP = 0.1;                  // 입력 유지 하트비트 (s)
 
 var NET = {
   ws: null, url: '', apiBase: '', connected: false, connecting: false, manualClose: false,
   seat: -1, roomCode: '', ranked: false, oppName: '', oppProfile: null,
   role: '',            // 'host' | 'guest' (그 자리 hostSeat 가 물리 권위)
   inMatch: false, active: false, prevMode: null,
-  ping: 0, pingTimer: 0,
+  ping: 0, pingTimer: 0, pingAvg: 0,
   queueing: false, roomWaiting: false,
   // 👑 2~6인 온라인 난투
   maxPlayers: 2, roomMode: 'duel', hostSeat: 0, room: null, members: [],
@@ -6857,7 +6869,9 @@ var NET = {
   poolCount: 0, poolDeadline: 0,          // 👑 난투 빠른 매칭 풀 상태 (최대 6명)
   pendingJoin: '',                        // 🔗 ?room=XXXX 1탭 초대 링크로 열렸을 때 자동 입장할 방 코드
   snapsIn: 0, snapsOut: 0, lastSnap: null, snapSeq: 0, snapAcc: 0, clock: 0,
-  inAcc: 0, lastSentState: '',
+  inAcc: 0, lastSentState: '', lastCsSig: '',
+  snapTs: 0, playOff: null, lastPlayTs: 0, inHist: [], lastSentIn: '', inKeep: 0, pendDash: null,
+  snapTransit: 0, lagRef: null, peerPing: 0,
   remoteInput: { x: 0, y: 0, dash: false, dx: 0, dy: 0 },
   lastHb: 0, lastTid: 0, lastToastRef: null, toastSeq: 0,
   rematchSeats: {}, rematchMe: false, rematchOpp: false, oppGone: false
@@ -7273,7 +7287,10 @@ function wsHandle(m){
     case 'welcome': break;
     case 'profile_ok': break;
     case 'pong':
-      if (typeof m.ts === 'number') NET.ping = Math.max(0, Date.now() - m.ts);
+      if (typeof m.ts === 'number'){
+        NET.ping = Math.max(0, Date.now() - m.ts);
+        NET.pingAvg = (NET.pingAvg > 0) ? (NET.pingAvg * 0.65 + NET.ping * 0.35) : NET.ping;   // 지터 평균 (예측 타이밍용)
+      }
       lobbyPing.textContent = '\uD83D\uDCF6 ' + (NET.ping > 0 ? NET.ping + 'ms' : '--ms');
       break;
     case 'queued':
@@ -7427,9 +7444,11 @@ function startOnlineMatch(isRematch){
     ents.push(e);
   }
   G.ents = ents;
+  for (var z = 0; z < G.ents.length; z++){ var ez = G.ents[z]; ez.hist = null; ez.predOn = false; ez.corrX = 0; ez.corrY = 0; ez.predX = ez.x; ez.predY = ez.y; ez.predVx = 0; ez.predVy = 0; ez.predDashT = 0; }
   resetSticks();
   computeLayout();
   NET.snapAcc = 0; NET.snapSeq = 0; NET.snapsIn = 0; NET.snapsOut = 0; NET.inAcc = 0; NET.lastSnap = null;
+  NET.lastCsSig = ''; NET.snapTs = 0; NET.playOff = null; NET.lastPlayTs = 0; NET.inHist = []; NET.lastSentIn = ''; NET.inKeep = 0; NET.pendDash = null; NET.snapTransit = 0; NET.lagRef = null; NET.peerPing = 0;
   NET.eo = [];
   if (isRematch){ NET.rw = new Array(Math.max(6, NET.maxPlayers)).fill(0); NET.result = null; }
   NET.rematchSeats = {}; NET.rematchMe = false; NET.rematchOpp = false;
@@ -7590,12 +7609,14 @@ function adoptHost(newHost){
   for (var j = 0; j < G.ents.length; j++){
     var e = G.ents[j];
     e.hasSnap = false; e.tx = undefined; e.ty = undefined;
+    e.hist = null; e.predOn = false; e.corrX = 0; e.corrY = 0;
     if (e.tvx !== undefined) e.vx = e.tvx;
     if (e.tvy !== undefined) e.vy = e.tvy;
     if (e.input){ e.input.x = 0; e.input.y = 0; }
   }
   NET.clock = 0;
   NET.lastSnap = null;
+  NET.playOff = null; NET.lastPlayTs = 0; NET.inHist = []; NET.pendDash = null; NET.lastCsSig = ''; NET.lastSentIn = ''; NET.inKeep = 0; NET.snapTs = 0; NET.snapTransit = 0; NET.lagRef = null; NET.peerPing = 0;
 }
 function onlineHomeClick(){
   wsSend({ t: 'leave_room' });
@@ -7630,9 +7651,13 @@ function sendSnap(){
     pl[seat] = packEnt(G.ents[j]);
     cs[seat] = entCos(G.ents[j]);
   }
+  // cs(외형)는 첫 스냅샷·변경 시에만 실어 페이로드를 작게 유지 (매 프레임 cs 는 6인 기준 수백 바이트 낭비)
+  var csSig = JSON.stringify(cs);
+  var withCs = (NET.snapSeq <= 2) || csSig !== NET.lastCsSig;
+  if (withCs) NET.lastCsSig = csSig;
   var hp = G.lastHitPos || { x: 0, y: 0 };
-  wsSend({
-    t: 'snap', q: NET.snapSeq, ts: Date.now(),
+  var snapMsg = {
+    t: 'snap', q: NET.snapSeq, ts: Date.now(), hp: NET.pingAvg ? Math.round(NET.pingAvg) : (NET.ping || 0),
     rn: r.n, rs: r.state, rt: +r.t.toFixed(3), tm: +r.timer.toFixed(2),
     ls: (typeof r.loser === 'number' && r.loser >= 0) ? seatOfLocal(r.loser) : -1,
     wn: (typeof r.winner === 'number' && r.winner >= 0) ? seatOfLocal(r.winner) : -1,
@@ -7640,20 +7665,27 @@ function sendSnap(){
     rr: +G.ringR.toFixed(4),
     rw: (NET.rw || []).slice(0, Math.max(6, NET.maxPlayers)),
     eo: (NET.eo || []).slice(),
-    sc: [NET.rw[0] || 0, NET.rw[1] || 0],
-    pl: pl, cs: cs, a: pl[0], b: pl[1],
+    pl: pl,
     it: G.item ? { k: G.item.kind, x: +G.item.x.toFixed(4), y: +G.item.y.toFixed(4), t: +G.item.t.toFixed(2), life: G.item.life } : null,
     bn: G.banner ? { tx: G.banner.text, sb: G.banner.sub || '', t: +G.banner.t.toFixed(2), d: G.banner.dur } : null,
     ts2: G.toast ? { tid: NET.toastSeq, tx: G.toast.text, c: G.toast.col, t: +G.toast.t.toFixed(2), d: G.toast.dur } : null,
     hb: G.lastHitFx > 0 ? +G.lastHitFx.toFixed(3) : 0, hxy: [+hp.x.toFixed(3), +hp.y.toFixed(3)], shk: Math.round(G.shake * 10) / 10
-  });
+  };
+  if (withCs) snapMsg.cs = cs;
+  wsSend(snapMsg);
 }
 function updateHostNet(dt){
+  // 고정 간격 누적기(36Hz) — 나머지를 버리지 않고 이월해 프레임레이트와 무관하게 일정한 전송 간격 유지
   NET.snapAcc += dt;
   var r = G.round;
   var st = r.state + ':' + r.n + ':' + (NET.rw || []).join(',') + ':' + (NET.eo || []).join(',') + ':' + G.screen;
-  if (NET.snapAcc >= 1 / 30 || st !== NET.lastSentState){
-    NET.snapAcc = 0; NET.lastSentState = st;
+  var changed = st !== NET.lastSentState;
+  if (NET.snapAcc >= NET_SNAP_DT || changed){
+    if (NET.snapAcc >= NET_SNAP_DT){
+      NET.snapAcc -= NET_SNAP_DT;
+      if (NET.snapAcc >= NET_SNAP_DT) NET.snapAcc = 0;   // 긴 멈춤 뒤 몰아 보내기 방지
+    }
+    if (changed) NET.lastSentState = st;
     sendSnap();
   }
 }
@@ -7682,7 +7714,19 @@ function applyEntSnap(e, s){
   }
   if (s.hp && !e.happy){ e.happy = true; e.hopT = 0; e.dashT = 0; }
   if (!s.hp && e.happy && G.screen !== 'win') e.happy = false;
-  if (!e.hasSnap){ e.x = s.x; e.y = s.y; e.hasSnap = true; }
+  // 📼 위치 타임라인 (호스트 타임스탬프 기준 보간 + 속도 데드레커닝) — 첫 스냅샷/라운드 리셋 때만 즉시 스냅
+  var ts = NET.snapTs || 0;
+  if (!e.hasSnap || !e.hist){
+    e.hasSnap = true; e.hist = [];
+    e.x = s.x; e.y = s.y;
+    e.predOn = false; e.corrX = 0; e.corrY = 0;
+  }
+  var hh = e.hist;
+  var lastH = hh.length ? hh[hh.length - 1] : null;
+  if (lastH && ts <= lastH.t) ts = lastH.t + 0.001;   // 호스트 시계 역행 방어 (타임라인 단조 유지)
+  hh.push({ t: ts, x: s.x, y: s.y, vx: s.vx, vy: s.vy });
+  while (hh.length > 2 && ts - hh[0].t > 1000) hh.shift();
+  if (hh.length > 48) hh.splice(0, hh.length - 48);
   e.snapAt = NET.clock || 0;
 }
 function handleSnap(m){
@@ -7690,6 +7734,28 @@ function handleSnap(m){
   if (G.screen !== 'play') return;
   NET.snapsIn++;
   NET.lastSnap = m;
+  var nowP = netPerfNow();
+  if (typeof m.ts === 'number'){
+    NET.snapTs = m.ts;
+    // 🕰️ 플레이아웃 클록: playTs = 지금 + playOff 가 항상 최신 스냅샷 타임스탬프보다 NET_INTERP_MS 뒤처지도록 적응
+    var want = m.ts - nowP - NET_INTERP_MS;
+    if (NET.playOff === null || NET.playOff === undefined) NET.playOff = want;
+    else {
+      var dOff = want - NET.playOff;
+      if (dOff > 0) NET.playOff += Math.min(dOff * 0.35, 3.0);   // 덜 늦게 온 패킷 → 완만히 따라잡기 (렌더 시계 역행 없음)
+      else NET.playOff += dOff * 0.04;                             // 늦게 온 패킷 → 버퍼 유지
+    }
+    if (NET.lastPlayTs && nowP + NET.playOff < NET.lastPlayTs) NET.playOff = NET.lastPlayTs - nowP;
+    // 🛰️ 호스트→게스트 편도 지연 추정: 스냅샷은 서버를 거쳐 오므로 ≈ 내 서버 RTT(ping) + 이 패킷의 상대 지연
+    //   (클라이언트↔서버 RTT 200ms → 서버 경유 호스트→게스트 한 방향도 약 200ms)
+    var lag = nowP - m.ts;
+    if (NET.lagRef === null || NET.lagRef === undefined) NET.lagRef = lag;
+    else NET.lagRef += (lag - NET.lagRef) * 0.03;
+    if (typeof m.hp === 'number' && m.hp > 0) NET.peerPing = m.hp;
+    var myPing0 = (NET.pingAvg > 0 ? NET.pingAvg : (NET.ping > 0 ? NET.ping : 200));
+    var meanPing0 = (myPing0 + (NET.peerPing > 0 ? NET.peerPing : myPing0)) / 2;
+    NET.snapTransit = clamp(meanPing0 + (lag - NET.lagRef), 20, 800);
+  }
   var r = G.round, n = G.ents.length, i;
   var prevRn = r.n, prevState = r.state;
   if (m.rw) NET.rw = m.rw.slice();
@@ -7729,6 +7795,7 @@ function handleSnap(m){
   if (newRound){
     r.n = m.rn; r.loser = -1; r.draw = false; r.t = 0; r.timer = 0; r.winner = -1;
     G.dotPop = [0, 0, 0, 0, 0, 0];
+    NET.inHist = []; NET.pendDash = null;   // 새 라운드: 이전 라운드 입력 히스토리 제거
     for (i = 0; i < n; i++){
       var ee = G.ents[i];
       ee.trail.length = 0; ee.falling = false; ee.fallT = 0; ee.spin = 0; ee.spinV = 0; ee.happy = false; ee.alive = true;
@@ -7763,29 +7830,197 @@ function handleSnap(m){
     sfxBump(0.75); vibBump((m.shk || 0) > 12);
   }
   if (m.shk) G.shake = Math.max(G.shake, m.shk);
+  // 내 자리의 스냅샷이면 로컬 입력 예측을 스냅샷 기준으로 재정렬
+  if (m.pl && typeof NET.seat === 'number' && m.pl[NET.seat]) onSelfSnap(m.pl[NET.seat], nowP);
 }
+
+/* ---------- 게스트: 스냅샷 타임라인 보간 + 속도 데드레커닝 + 로컬 입력 예측 ---------- */
+function netPerfNow(){ return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
+
+// 호스트 타임라인(playTs)의 위치를 샘플링: 두 스냅샷 사이 선형 보간, 버퍼가 비면 마지막 속도로 데드레커닝
+function sampleEntTimeline(e, playTs){
+  var h = e.hist;
+  if (!h || !h.length) return null;
+  var n = h.length, last = h[n - 1];
+  if (playTs >= last.t){
+    var gap = Math.min(playTs - last.t, NET_EXTRAP_MS) / 1000;
+    return { x: last.x + last.vx * gap, y: last.y + last.vy * gap };
+  }
+  if (playTs <= h[0].t) return { x: h[0].x, y: h[0].y };
+  for (var k = n - 1; k > 0; k--){
+    if (h[k - 1].t <= playTs){
+      var a = h[k - 1], b = h[k];
+      var span = b.t - a.t;
+      var u = span > 0 ? (playTs - a.t) / span : 1;
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+  }
+  return { x: last.x, y: last.y };
+}
+
+// 로컬 입력 히스토리에서 시각 t 에 호스트가 가지고 있던 입력 샘플 찾기
+function sampleInputHist(t){
+  var h = NET.inHist;
+  if (!h || !h.length) return null;
+  if (t < h[0].p) return null;      // 기록 시작 전(라운드 첫 부분)은 입력 없음으로 간주
+  for (var i = h.length - 1; i >= 0; i--){ if (h[i].p <= t) return h[i]; }
+  return null;
+}
+
+// 예측 물리 1스텝 — 호스트 stepPhysics 의 걷기·대시 이동과 같은 식
+function predStep(e, st, dt, ix, iy){
+  var sz = e.sz;
+  var vmax = PHYS.maxSpeed * sz.speed * (st.staggerT > 0 ? DMG.staggerSpeed : 1);
+  var preSp = Math.hypot(st.vx, st.vy);
+  var lim = preSp > vmax ? preSp : vmax;
+  if (st.dashT <= 0){
+    var acc = PHYS.accel * (1 + (sz.speed - 1) * PHYS.accSpeedW + (sz.power - 1) * PHYS.accPowerW);
+    st.vx += ix * acc * dt; st.vy += iy * acc * dt;
+  }
+  var f = Math.exp(-(st.dashT > 0 ? PHYS.dashDrag : PHYS.drag) * dt);
+  st.vx *= f; st.vy *= f;
+  var sp = Math.hypot(st.vx, st.vy);
+  if (st.dashT > 0){
+    var dl = PHYS.dashSpeed * sz.speed * 1.03;
+    if (sp > dl){ st.vx *= dl / sp; st.vy *= dl / sp; }
+    st.dashT = Math.max(0, st.dashT - dt);
+  } else if (sp > lim){
+    st.vx *= lim / sp; st.vy *= lim / sp;
+  }
+  st.x += st.vx * dt; st.y += st.vy * dt;
+}
+
+// 스냅샷 도착 시 내 파이터 예측 재정렬:
+//  스냅샷(호스트 시각 T0) → 지금까지 보낸 입력을 호스트가 모두 반영했을 시점(T0 + RTT)까지 재생 = "지금의 내 위치"
+function onSelfSnap(s, arrPerf){
+  var e = G.ents && G.ents[0];
+  if (!e || !e.sz) return;
+  if (G.round.state !== 'active' || e.falling || e.gone){ e.predOn = false; return; }
+  var myPing = (NET.pingAvg > 0) ? NET.pingAvg : ((NET.ping > 0) ? NET.ping : 200);
+  var peerPing = (NET.peerPing > 0) ? NET.peerPing : myPing;
+  // 호스트↔게스트 편도 = 내 서버 편도(내 ping/2) + 상대 서버 편도(상대 ping/2) — 서버 경유 중계이기 때문.
+  //  입력 전송→호스트 적용은 평균값(meanT)으로, 스냅샷 시점 매핑은 이 패킷의 실제 지연(snapTransit)으로.
+  var meanT = clamp((myPing + peerPing) / 2, 20, 800);
+  var snapT = clamp(NET.snapTransit || meanT, 20, 800);
+  var prevX = e.x, prevY = e.y;
+  var t0 = arrPerf - snapT, t1 = arrPerf + meanT;
+  var st = { x: s.x, y: s.y, vx: s.vx, vy: s.vy, dashT: s.dT || 0, staggerT: s.stg || 0 };
+  var cd = s.cd || 0;
+  // 이 구간에서 호스트가 새로 발동할 대시 요청 (전송 시각 p → 호스트 적용 시각 p + meanT)
+  var pend = [];
+  var h = NET.inHist || [];
+  for (var hi = 0; hi < h.length; hi++){
+    if (h[hi].dash && h[hi].p + meanT > t0 && h[hi].p + meanT <= t1) pend.push({ t: h[hi].p + meanT, dx: h[hi].dx, dy: h[hi].dy });
+  }
+  var total = (t1 - t0) / 1000;
+  var steps = Math.max(1, Math.min(96, Math.ceil(total / (1 / 120))));
+  var hdt = total / steps;
+  var pi = 0;
+  for (var k = 0; k < steps; k++){
+    var tauMs = t0 + k * hdt * 1000;
+    while (pi < pend.length && pend[pi].t <= tauMs){
+      var pd = pend[pi++];
+      if (st.dashT <= 0 && cd <= 0){
+        var dm = Math.hypot(pd.dx, pd.dy) || 1;
+        var dsp = PHYS.dashSpeed * e.sz.speed;
+        st.vx = (pd.dx / dm) * dsp; st.vy = (pd.dy / dm) * dsp; st.dashT = PHYS.dashTime;
+        cd = e.sz.cd * themeDashCdMul();
+      }
+    }
+    var inp = sampleInputHist(tauMs - meanT);
+    predStep(e, st, hdt, inp ? inp.x : 0, inp ? inp.y : 0);
+    if (cd > 0) cd = Math.max(0, cd - hdt);
+  }
+  e.predX = st.x; e.predY = st.y; e.predVx = st.vx; e.predVy = st.vy; e.predDashT = st.dashT;
+  if (!e.predOn){
+    e.predOn = true; e.corrX = 0; e.corrY = 0;
+    e.x = e.predX; e.y = e.predY;
+  } else {
+    // 표시 위치가 튀지 않도록: 이전 표시 위치와 새 예측의 차이를 보정 오프셋으로 두고 부드럽게 수렴
+    var ex = prevX - e.predX, ey = prevY - e.predY;
+    if (Math.hypot(ex, ey) > NET_PRED_MAX_ERR){ e.corrX = 0; e.corrY = 0; e.x = e.predX; e.y = e.predY; }
+    else { e.corrX = ex; e.corrY = ey; }
+  }
+}
+
+// 스냅샷 사이 프레임: 현재 로컬 입력으로 예측 전진 (호스트와 같은 서브스텝)
+function advanceSelfPrediction(e, dt){
+  var st = { x: e.predX, y: e.predY, vx: e.predVx, vy: e.predVy, dashT: e.predDashT || 0, staggerT: e.staggerT || 0 };
+  var ix = e.input.x || 0, iy = e.input.y || 0;
+  var n = Math.max(1, Math.ceil(dt / (1 / 120)));
+  var h = dt / n;
+  for (var k = 0; k < n; k++) predStep(e, st, h, ix, iy);
+  e.predX = st.x; e.predY = st.y; e.predVx = st.vx; e.predVy = st.vy; e.predDashT = st.dashT;
+}
+
 function updateOnlineGuest(dt){
   NET.clock = (NET.clock || 0) + dt;
   var r = G.round;
   r.t += dt;
+  var nowP = netPerfNow();
   var e0 = G.ents[0];
-  if (G.screen === 'play' && r.state === 'active' && e0 && !e0.falling){
+  var active = (G.screen === 'play' && r.state === 'active' && e0 && !e0.falling);
+  if (active){
     applyInputs(dt);
-    NET.inAcc = (NET.inAcc || 0) + dt;
-    if (NET.inAcc >= (1 / 30)){
-      NET.inAcc = 0;
+    // 📝 입력 히스토리 (예측 재생용) — 매 프레임 기록
+    var ih = NET.inHist || (NET.inHist = []);
+    var dashNow = NET.pendDash;
+    var rec = { p: nowP, x: e0.input.x || 0, y: e0.input.y || 0, dash: false, dx: 0, dy: 0 };
+    if (dashNow){ rec.dash = true; rec.dx = dashNow.dx; rec.dy = dashNow.dy; }
+    ih.push(rec);
+    var keepMs = Math.max(800, 2 * (NET.ping || 200) + 500);
+    while (ih.length > 2 && nowP - ih[0].p > keepMs) ih.shift();
+    if (ih.length > 240) ih.splice(0, ih.length - 240);
+    // 🎮 입력 전송: 값이 바뀌면 그 프레임에 바로(최대 60Hz) + 유지 하트비트
+    var sig = (+(e0.input.x || 0).toFixed(3)) + ',' + (+(e0.input.y || 0).toFixed(3));
+    NET.inKeep = (NET.inKeep || 0) + dt;
+    if (sig !== NET.lastSentIn || NET.inKeep >= NET_INPUT_KEEP){
+      NET.lastSentIn = sig; NET.inKeep = 0;
       wsSend({ t: 'input', x: +(e0.input.x || 0).toFixed(3), y: +(e0.input.y || 0).toFixed(3), dash: false });
     }
+    NET.pendDash = null;
   }
-  // 스냅샷 보간 + 속도 외삽 (30Hz → 60fps 부드럽게) — 2~4인 전부
+  // 플레이아웃 클록 (단조 증가) — 호스트 타임라인에서 NET_INTERP_MS 만큼 뒤진 시각
+  var playTs = nowP + ((NET.playOff === null || NET.playOff === undefined) ? 0 : NET.playOff);
+  if (playTs < (NET.lastPlayTs || 0)) playTs = NET.lastPlayTs;
+  NET.lastPlayTs = playTs;
   for (var i = 0; i < G.ents.length; i++){
     var e = G.ents[i];
-    if (!e || e.tx === undefined) continue;
+    if (!e || !e.hist || !e.hist.length) continue;
     if (e.falling){ e.fallT += dt; e.spin += e.spinV * dt; }
-    var age = clamp((NET.clock || 0) - (e.snapAt || 0), 0, 0.1) * 0.8;
-    var px = e.tx + e.tvx * age, py = e.ty + e.tvy * age;
-    var k = 1 - Math.exp(-dt * 28);
-    e.x += (px - e.x) * k; e.y += (py - e.y) * k;
+    if (i === 0 && e.predOn && active){
+      // ⚡ 내 파이터: 로컬 입력 예측 (조이스틱 반응 즉시) + 스냅샷 보정
+      if (dashNow && (e.predDashT || 0) <= 0){
+        var pdm = Math.hypot(dashNow.dx, dashNow.dy) || 1;
+        var pdsp = PHYS.dashSpeed * e.sz.speed;
+        e.predVx = (dashNow.dx / pdm) * pdsp; e.predVy = (dashNow.dy / pdm) * pdsp;
+        e.predDashT = PHYS.dashTime;
+      }
+      advanceSelfPrediction(e, dt);
+      // 보정 오프셋: 지수 감쇠 + 이동 속도 상한(슬루 제한) → 지터성 보정도 프레임마다 똑같이 부드럽게 스며든다
+      var cm = Math.hypot(e.corrX, e.corrY);
+      if (cm > 1e-6){
+        var cstep = cm * (1 - Math.exp(-dt * NET_PRED_RATE));
+        var cmax = NET_PRED_SLEW * dt;
+        if (cstep > cmax) cstep = cmax;
+        var cf = (cm - cstep) / cm;
+        e.corrX *= cf; e.corrY *= cf;
+        if (cm - cstep < 0.0006){ e.corrX = 0; e.corrY = 0; }
+      }
+      e.x = e.predX + e.corrX; e.y = e.predY + e.corrY;
+      e.vx = e.predVx; e.vy = e.predVy;
+    } else {
+      // 🌐 원격(그리고 예측 불가 상태): 타임라인 보간/데드레커닝 + 지수 스무딩
+      var tp = sampleEntTimeline(e, playTs);
+      if (!tp) continue;
+      var dx = tp.x - e.x, dy = tp.y - e.y;
+      if (dx * dx + dy * dy > NET_SNAP_JUMP * NET_SNAP_JUMP){
+        e.x = tp.x; e.y = tp.y;          // 라운드 리셋 등 큰 순간이동만 즉시 스냅
+      } else {
+        var k = 1 - Math.exp(-dt * NET_POS_RATE);
+        e.x += dx * k; e.y += dy * k;
+      }
+    }
   }
   updateEntTimers(dt);
 }
@@ -8549,6 +8784,13 @@ window.__pa = {
         count: (NET.room.members || []).length, members: (NET.room.members || []).map(function(x){ return { seat: x.seat, nick: x.nick, connected: x.connected }; }) } : null };
   },
   netSnap: function(){ return NET.lastSnap; },
+  netStats: function(){
+    var e0 = G.ents && G.ents[0];
+    return { playOff: NET.playOff, lastPlayTs: NET.lastPlayTs, snapTs: NET.snapTs, predOn: !!(e0 && e0.predOn),
+      predX: e0 ? e0.predX : null, predY: e0 ? e0.predY : null, corrX: e0 ? (e0.corrX || 0) : 0, corrY: e0 ? (e0.corrY || 0) : 0,
+      hist: e0 && e0.hist ? e0.hist.length : 0, inHist: NET.inHist ? NET.inHist.length : 0,
+      lastSnapBytes: NET.lastSnap ? JSON.stringify(NET.lastSnap).length : 0 };
+  },
   friendCode: function(){ return ensureFriendCode(); },
   friends: function(){ return loadFriends(); },
   addFriend: function(code){ return addFriendByCode(code); },

@@ -367,7 +367,8 @@ app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUN
    HTTP + WebSocket 서버
 ============================================================ */
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+// ⚡ 실시간 중계 최적화: perMessageDeflate=false (작은 100~700B 스냅샷을 매번 압축/해제하면 CPU·지연만 늘어남)
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: false });
 
 let nextClientId = 1;
 const clients = new Set();            // 접속 중인 모든 소켓
@@ -389,7 +390,11 @@ const roomById = new Map();           // roomId → room
 ============================================================================ */
 function safeSend(ws, obj) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-  try { ws.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+  try {
+    // 즉시 전송 (큐잉·버퍼링 없음 · compress:false 로 압축 경로 우회)
+    ws.send(JSON.stringify(obj), { compress: false });
+    return true;
+  } catch (e) { return false; }
 }
 function sanitizeProfile(p) {
   p = p && typeof p === 'object' ? p : {};
@@ -553,6 +558,13 @@ function startQuickBrawl(entries) {
 }
 
 wss.on('connection', (ws, req) => {
+  // ⚡ Nagle 알고리즘 끄기(TCP_NODELAY) — 40ms+ 지연성 패킷 뭉침 제거, 소켓 keepalive 로 모바일 NAT 끊김 방지
+  try {
+    if (ws._socket) {
+      if (typeof ws._socket.setNoDelay === 'function') ws._socket.setNoDelay(true);
+      if (typeof ws._socket.setKeepAlive === 'function') ws._socket.setKeepAlive(true, 15000);
+    }
+  } catch (e) {}
   const c = {
     id: 'c' + (nextClientId++),
     ws,
