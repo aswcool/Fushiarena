@@ -314,6 +314,16 @@ body{
   font-size:11.5px; font-size: clamp(10.5px, 1.55dvh, 12.5px); font-weight:900; white-space:nowrap; letter-spacing:.1px;
   box-shadow: 0 0 14px rgba(127,184,255,.18);
 }
+.bossBadge{
+  --bg:#ffd76a;
+  max-width:100%; height:26px; padding:0 12px; border-radius:99px; display:flex; align-items:center; justify-content:center;
+  border:1.5px solid var(--bg); background:linear-gradient(180deg, rgba(70,30,14,.82), rgba(36,14,10,.82)); color:#fff2c4;
+  font-size:11.5px; font-size: clamp(10px, 2.95vw, 12.5px); font-weight:900; white-space:nowrap; letter-spacing:.1px;
+  box-shadow: 0 0 16px rgba(255,200,80,.28), inset 0 1px 0 rgba(255,255,255,.16);
+  overflow:hidden; text-overflow:ellipsis;
+}
+.bossBadge b{ color:#ffe27a; }
+
 
 .winTier{
   --tc:#aab4cc;
@@ -796,6 +806,7 @@ button.ptsPill.ptsBtn:active, button.tierBadge.tierBtn:active{ transform: scale(
         <button type="button" class="stepBtn step10" id="stagePlus10" aria-label="10층 위로">+10</button>
       </div>
       <div class="stageBest hidden" id="stageBestRow">최고 <b id="stageLbl">0층</b> · 층수를 탭하면 최고층으로 점프!</div>
+      <div class="bossBadge hidden" id="bossBadge" aria-label="이 층 보스 기믹">🌪️ 100층 거대 왕 (1:1) · 거대한 몸집</div>
       <div class="msBadge hidden" id="stageMilestone" aria-label="천층의 탑 최고 마일스톤 칭호">🏅 100층 정복자</div>
       <div class="themeBadge hidden" id="themeBadge">🌌 네온 아레나 · 기본 밸런스 링</div>
 
@@ -1210,7 +1221,7 @@ function leafPath(x, y, len, ang){
 var SIZES = {
   small: { key:'small', name:'작음', r:20, speed:1.40, cd:0.85, mass:0.84, power:0.90, dot:12, hint:'⚡ 초고속·회피' },
   normal: { key:'normal', name:'보통', r:27, speed:1.08, cd:1.22, mass:1.02, power:1.05, dot:15, hint:'⚖️ 밸런스' },
-  large: { key:'large', name:'큼', r:33, speed:0.72, cd:2.15, mass:1.30, power:1.25, dot:19, hint:'💥 묵직·강타' }
+  large: { key:'large', name:'큼', r:33, speed:0.72, cd:2.15, mass:1.35, power:1.45, dot:19, hint:'💥 묵직·강타' }   // ⚖️ 2026-12-28 넉백 3단 분리(knock 0.72·knockWalk 0.22·koMul 1.48) 후 봇 실측 밸런스로 mass 1.30→1.35 · power 1.25→1.45 (큼 승률 33%→~49%)
 };
 var SIZE_KEYS = ['small', 'normal', 'large'];
 var COLORS = [
@@ -1220,6 +1231,30 @@ var COLORS = [
   { k:'peach', c:'#FFAE7A', name:'복숭아', persona:'순둥' },       { k:'teal',  c:'#22C7C9', name:'청록',   persona:'윙크' }
 ];
 var AI_COLOR = '#9AA6D9';
+
+/* ============================================================
+   🌈 천층의 탑 일반층(보스 제외) 랜덤 색·표정 — 층 번호 시드 결정적(deterministic)
+   · 100층마다 진화하는 머리장식·날개·오라(EVO_*)는 100% 그대로, 몸 색과 표정만 층마다 새로 고른다
+   · 홀수층은 팔레트 앞쪽 절반, 짝수층은 뒤쪽 절반에서 고르므로 바로 앞·뒤 층끼리 색·표정이 절대 겹치지 않는다
+============================================================ */
+var TOWER_FLOOR_COLORS = [
+  '#FF6FB5', '#3FB6FF', '#35DFAF', '#FFD23F', '#A88BFF', '#FF7557',   // 홀수층: 분홍·하늘·민트·노랑·보라·코랄
+  '#FF4F7B', '#FFAE7A', '#A6E84C', '#F07CE8', '#5B8CFF', '#22C7C9'    // 짝수층: 베리·복숭아·라임·오키드·인디고·청록
+];
+var TOWER_FLOOR_FACES = ['pink', 'sky', 'mint', 'sun', 'lav', 'coral', 'peach', 'teal', 'gold', 'galaxy', 'macaron'];
+function towerFloorHash(n, salt){
+  var x = (Math.imul((n | 0) + 0x9e37, 0x85ebca6b) ^ Math.imul((salt | 0) + 0x7f4a, 0xc2b2ae35)) >>> 0;
+  x ^= x >>> 16; x = Math.imul(x, 0x7feb352d) >>> 0; x ^= x >>> 15; x = Math.imul(x, 0x846ca68b) >>> 0; x ^= x >>> 16;
+  return x >>> 0;
+}
+function towerFloorVariety(stage){
+  var n = Math.max(1, Math.floor(stage || 1));
+  var odd = (n % 2) === 1;
+  var ci = odd ? (towerFloorHash(n, 6040) % 6) : (6 + (towerFloorHash(n, 6040) % 6));
+  var fi = odd ? (towerFloorHash(n, 5456) % 5) : (5 + (towerFloorHash(n, 5456) % 6));
+  return { color: TOWER_FLOOR_COLORS[ci], faceId: TOWER_FLOOR_FACES[fi], colorIdx: ci, faceIdx: fi };
+}
+
 
 /* ============================================================
    shop catalog: 100% cosmetic-only (no stats, no pay-to-win)
@@ -1450,32 +1485,69 @@ function singleBossFor(n){
   var pick = BOSS_STYLE_CYCLE[(k - 1) % BOSS_STYLE_CYCLE.length];
   return { title: n + '층 수호자', skin: pick.skin, hat: pick.hat, wings: pick.wings, size: pick.size };
 }
-/* 100층 단위: ⚔ 1:2 쌍보스전 (메인 보스 + 수호자 — 서로 다른 행성/코스튬) */
-var DOUBLE_BOSSES = {
-  100:  { title:'100층 블랙홀 쌍주',   main: { name:'블랙홀 대왕',  skin:'blackhole', hat:'crown',  wings:'bat',       size:'large'  }, guard: { name:'달 수호자',      skin:'moon',    hat:'viking', wings:'none',      size:'normal' } },
-  200:  { title:'200층 지구 쌍황',     main: { name:'지구 황제',    skin:'earth',     hat:'crown',  wings:'starlight', size:'large'  }, guard: { name:'달 기사',        skin:'moon',    hat:'sprout', wings:'angel',     size:'normal' } },
-  300:  { title:'300층 태양 쌍제',     main: { name:'태양 대제',    skin:'sun',       hat:'flame',  wings:'flameWing', size:'large'  }, guard: { name:'지구 호위',      skin:'earth',   hat:'cap',    wings:'none',      size:'normal' } },
-  400:  { title:'400층 토성 쌍왕',     main: { name:'토성 국왕',    skin:'saturn',    hat:'viking', wings:'ice',       size:'large'  }, guard: { name:'목성 장군',      skin:'jupiter', hat:'viking', wings:'none',      size:'normal' } },
-  500:  { title:'500층 목성 쌍제',     main: { name:'목성 제왕',    skin:'jupiter',   hat:'crown',  wings:'goldWing',  size:'large'  }, guard: { name:'토성 근위대장',  skin:'saturn',  hat:'halo',   wings:'angel',     size:'normal' } },
-  600:  { title:'600층 달 쌍여제',     main: { name:'달 여제',      skin:'moon',      hat:'ribbon', wings:'fairy',     size:'large'  }, guard: { name:'블랙홀 그림자',  skin:'blackhole', hat:'wizard', wings:'bat',       size:'normal' } },
-  700:  { title:'700층 태양 쌍대제',   main: { name:'태양 쌍대제',  skin:'sun',       hat:'flame',  wings:'starlight', size:'large'  }, guard: { name:'달 여제',        skin:'moon',    hat:'ribbon', wings:'fairy',     size:'normal' } },
-  800:  { title:'800층 토성 쌍군주',   main: { name:'토성 군주',    skin:'saturn',    hat:'viking', wings:'ice',       size:'large'  }, guard: { name:'지구 수호자',    skin:'earth',   hat:'sprout', wings:'angel',     size:'large'  } },
-  900:  { title:'900층 지구 쌍황제',   main: { name:'지구 황제',    skin:'earth',     hat:'wizard', wings:'starlight', size:'large'  }, guard: { name:'목성 제왕',      skin:'jupiter', hat:'crown',  wings:'goldWing',  size:'normal' } },
-  1000: { title:'1000층 천층의 황제',  main: { name:'천층의 황제',  skin:'blackhole', hat:'crown',  wings:'starlight', size:'large'  }, guard: { name:'태양 대제',      skin:'sun',     hat:'flame',  wings:'flameWing', size:'large'  } }
+/* 👑 100층 단위 챕터 보스 — 100층마다 10가지 서로 다른 기믹 (기존 물리 파라미터만 재조합: 수·몸집·무게·속도·대시·넉백·마찰)
+   · count = 적 수(1:1 / 1:2 / 1:3) · bodyR = 픽셀 반지름 덮어쓰기 · massMul/speedMul = 크기 스탯 배율
+   · knockOut = 보내는 힘 · dmgGainMul = 받는 충격 배수 · powerAura = 영구 파워 업 불꽃 오라 · ai = AI 파라미터 배율 · dragMul = 층 마찰 배율 */
+var CHAPTER_BOSSES = {
+  100:  { title:'100층 거대 왕',      emoji:'🌪️', count:1, note:'거대한 몸집 · 묵직한 한 방',
+    members:[ { name:'블랙홀 대왕', skin:'blackhole', hat:'crown', wings:'bat', size:'large', bodyR:45, massMul:2.2, speedMul:0.86, knockOut:1.15, dmgGainMul:1.0 } ] },
+  200:  { title:'200층 분신술 쌍보스', emoji:'👯', count:2, note:'빠른 분신 쌍둥이 · 둘 다 링아웃!',
+    members:[ { name:'지구 분신 ①', skin:'earth', hat:'sprout', wings:'angel', size:'normal', speedMul:1.18, aggro:0.80, accMul:0.95, recoverMul:1.35, reactMul:1.15, knockOut:0.86, dmgGainMul:1.32 },
+              { name:'지구 분신 ②', skin:'earth', hat:'sprout', wings:'angel', size:'small',  speedMul:1.22, aggro:0.70, accMul:0.90, recoverMul:1.50, reactMul:1.15, knockOut:0.78, dmgGainMul:1.42 } ] },
+  300:  { title:'300층 번개 돌진 왕',  emoji:'⚡', count:1, note:'빠른 연속 번개 돌진',
+    members:[ { name:'태양 대제', skin:'sun', hat:'flame', wings:'flameWing', size:'large', speedMul:1.08, knockOut:1.0, dmgGainMul:1.0, ai:{ dashGapMul:0.45, cdMul:0.42, dashPMul:1.30, recoverMul:0.60, accMul:1.06 } } ] },
+  400:  { title:'400층 철벽 탱커 왕',  emoji:'🛡️', count:1, note:'철벽 탱커 · 충격 0.62×',
+    members:[ { name:'토성 국왕', skin:'saturn', hat:'viking', wings:'ice', size:'large', bodyR:38, massMul:2.4, speedMul:0.90, knockOut:1.02, dmgGainMul:0.62, ai:{ dashPMul:0.85 } } ] },
+  500:  { title:'500층 빙결 쌍보스',   emoji:'❄️', count:2, note:'미끄러운 빙판 · 마찰 0.58×', dragMul:0.58,
+    members:[ { name:'목성 제왕', skin:'jupiter', hat:'crown', wings:'goldWing', size:'large',  aggro:0.86, accMul:0.94, recoverMul:1.30, reactMul:1.15, knockOut:0.88, dmgGainMul:1.30 },
+              { name:'토성 근위대장', skin:'saturn', hat:'halo', wings:'angel', size:'normal', aggro:0.72, accMul:0.88, recoverMul:1.55, reactMul:1.15, knockOut:0.78, dmgGainMul:1.45 } ] },
+  600:  { title:'600층 불꽃 파워 왕',  emoji:'🔥', count:1, note:'영구 불꽃 파워 · 넉백 1.22×',
+    members:[ { name:'달 여제', skin:'moon', hat:'ribbon', wings:'fairy', size:'large', powerAura:true, knockOut:1.22, dmgGainMul:1.0, ai:{ dashPMul:0.95 } } ] },
+  700:  { title:'700층 미니 삼총사',   emoji:'🌀', count:3, note:'작고 빠른 셋 · 다 링아웃!',
+    members:[ { name:'미니 달',  skin:'moon',  hat:'sprout', wings:'none', size:'small', speedMul:1.14, aggro:0.62, accMul:0.88, recoverMul:1.55, reactMul:1.15, knockOut:0.66, dmgGainMul:1.50 },
+              { name:'미니 해',  skin:'sun',   hat:'cap',    wings:'none', size:'small', speedMul:1.14, aggro:0.62, accMul:0.88, recoverMul:1.55, reactMul:1.15, knockOut:0.66, dmgGainMul:1.50 },
+              { name:'미니 지구', skin:'earth', hat:'ribbon', wings:'none', size:'small', speedMul:1.14, aggro:0.62, accMul:0.88, recoverMul:1.55, reactMul:1.15, knockOut:0.66, dmgGainMul:1.50 } ] },
+  800:  { title:'800층 폭풍 쌍보스',   emoji:'🧲', count:2, note:'폭풍 연속 대시',
+    members:[ { name:'토성 군주', skin:'saturn', hat:'viking', wings:'ice', size:'large', speedMul:1.08, aggro:0.86, accMul:0.96, recoverMul:1.25, reactMul:1.12, knockOut:0.88, dmgGainMul:1.30, ai:{ dashGapMul:0.55, cdMul:0.55, dashPMul:1.25 } },
+              { name:'지구 수호자', skin:'earth', hat:'sprout', wings:'angel', size:'large', speedMul:1.08, aggro:0.74, accMul:0.90, recoverMul:1.50, reactMul:1.12, knockOut:0.78, dmgGainMul:1.40, ai:{ dashGapMul:0.55, cdMul:0.55, dashPMul:1.25 } } ] },
+  900:  { title:'900층 거대+미니 콤보', emoji:'🌌', count:2, note:'거인 탱커 + 날쌘 미니',
+    members:[ { name:'지구 황제', skin:'earth', hat:'wizard', wings:'starlight', size:'large', bodyR:40, massMul:2.0, speedMul:0.90, aggro:0.82, accMul:0.90, recoverMul:1.35, reactMul:1.15, knockOut:0.90, dmgGainMul:0.72 },
+              { name:'미니 목성 정찰병', skin:'jupiter', hat:'crown', wings:'goldWing', size:'small', speedMul:1.28, aggro:0.78, accMul:0.95, recoverMul:1.30, reactMul:1.05, knockOut:0.78, dmgGainMul:1.45, ai:{ dashGapMul:0.60, cdMul:0.60 } } ] },
+  1000: { title:'1000층 우주 황제 쌍보스', emoji:'👑', count:2, note:'천층의 황제 + 태양 대제',
+    members:[ { name:'천층의 황제', skin:'blackhole', hat:'crown', wings:'starlight', size:'large', aggro:0.86, accMul:0.95, recoverMul:1.25, reactMul:1.12, knockOut:0.90, dmgGainMul:1.25 },
+              { name:'태양 대제',   skin:'sun',       hat:'flame', wings:'flameWing', size:'large', aggro:0.74, accMul:0.90, recoverMul:1.50, reactMul:1.12, knockOut:0.80, dmgGainMul:1.35 } ] }
 };
+var CHAPTER_BOSS_LIST = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
 function isDoubleBossStage(n){ return n >= 100 && n <= TOWER_MAX && n % 100 === 0; }
 function isSingleBossStage(n){ return n >= 10 && n <= TOWER_MAX && n % 10 === 0 && n % 100 !== 0; }
 function isBossStage(n){ return isSingleBossStage(n) || isDoubleBossStage(n); }
+function chapterBossOf(n){ return CHAPTER_BOSSES[n] || null; }
 function bossForStage(n){
-  if (isDoubleBossStage(n)){
-    var d = DOUBLE_BOSSES[n];
-    return { double: true, stage: n, title: d.title, main: d.main, guard: d.guard, skin: d.main.skin, hat: d.main.hat, wings: d.main.wings, size: d.main.size };
+  if (isDoubleBossStage(n) && CHAPTER_BOSSES[n]){
+    var d = CHAPTER_BOSSES[n];
+    var main = d.members[0], guard = d.members[1] || d.members[0];
+    return { chapter: true, double: d.count > 1, stage: n, title: d.title, emoji: d.emoji, count: d.count, note: d.note, dragMul: d.dragMul || 1,
+      members: d.members, main: main, guard: guard, skin: main.skin, hat: main.hat, wings: main.wings, size: main.size };
   }
   if (isSingleBossStage(n)){
     var s = singleBossFor(n);
-    return { double: false, stage: n, title: s.title, skin: s.skin, hat: s.hat, wings: s.wings, size: s.size };
+    var mem = { name: s.title, skin: s.skin, hat: s.hat, wings: s.wings, size: s.size };
+    return { chapter: false, double: false, stage: n, title: s.title, members: [mem], main: mem, guard: mem, skin: s.skin, hat: s.hat, wings: s.wings, size: s.size };
   }
   return null;
+}
+/* 🏷️ 보스 배지 문구: 100층 거대 왕 (1:1) · 700층 미니 삼총사 (1:3) 처럼 수·기믹을 바로 보여 준다 */
+function bossBadgeLabel(stage){
+  var b = bossForStage(stage);
+  if (!b) return '';
+  if (b.chapter) return b.emoji + ' ' + b.title + ' (1:' + b.count + ')';
+  return '👑 ' + b.title;
+}
+function bossBadgeText(stage){
+  var b = bossForStage(stage);
+  if (!b) return '';
+  if (b.chapter) return b.emoji + ' ' + b.title + ' (1:' + b.count + ') · ' + b.note;
+  return '👑 ' + b.title + (b.size === 'large' ? ' · 큰 보스' : '');
 }
 /* 🎁 천층의 탑 포인트 밸런스: 일반층 첫 클리어 25P(재도전 10P) · 10층 1:1 보스 90P부터 완만 상승
    · 100층 1:2 쌍보스 첫 클리어 300P → 1000층 1,500P */
@@ -1530,7 +1602,69 @@ function themeForStage(n){
   for (var i = 0; i < TOWER_THEMES.length; i++){ if (n >= TOWER_THEMES[i].min && n <= TOWER_THEMES[i].max) return TOWER_THEMES[i]; }
   return TOWER_THEMES[0];
 }
-function curTheme(){ return (G.mode === 'stage' && G.theme) ? G.theme : null; }
+/* 🌈 스테이지 배경 점진 변화: 5개 테마(200층 단위) 정체성·기믹은 그대로 두고,
+   10층 블록마다 색상(hue ±16°)·밝기(±4.8%)를 결정적으로 살짝 회전 + 1층마다 미세 보정(±3.2°)
+   → 1→10→20→30층… 올라갈수록 같은 테마 안에서도 배경/바닥 무드가 눈에 띄게 바뀐다 */
+function _rgb2hsl(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+  if (mx !== mn){
+    var d = mx - mn;
+    s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  return [h, s, l];
+}
+function _hsl2hex(h, s, l){
+  h = ((h % 1) + 1) % 1; s = clamp(s, 0, 1); l = clamp(l, 0, 1);
+  function hue(p, q, x){ if (x < 0) x += 1; if (x > 1) x -= 1; if (x < 1/6) return p + (q - p) * 6 * x; if (x < 1/2) return q; if (x < 2/3) return p + (q - p) * (2/3 - x) * 6; return p; }
+  var r, g, b;
+  if (s === 0){ r = g = b = l; }
+  else {
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p2 = 2 * l - q;
+    r = hue(p2, q, h + 1/3); g = hue(p2, q, h); b = hue(p2, q, h - 1/3);
+  }
+  function to2(v){ var x = Math.round(v * 255); return (x < 16 ? '0' : '') + x.toString(16); }
+  return '#' + to2(r) + to2(g) + to2(b);
+}
+function shiftHueHex(hex, deg, lightDelta){
+  if (typeof hex !== 'string' || hex.charAt(0) !== '#' || hex.length < 7) return hex;
+  var rgb = rgbOf(hex), hsl = _rgb2hsl(rgb[0], rgb[1], rgb[2]);
+  return _hsl2hex(hsl[0] + deg / 360, hsl[1], hsl[2] + (lightDelta || 0));
+}
+function stageBgShift(stage){
+  var n = Math.max(1, Math.min(TOWER_MAX, Math.floor(stage || 1)));
+  var block = Math.floor((n - 1) / 10);              // 10층 블록(0..99) — 블록마다 배경 무드가 바뀐다
+  var sub = (n - 1) % 10;                            // 블록 안 층(0..9) — 아주 미세한 추가 변화
+  var local = block % 20;                            // 200층 테마 안에서의 10층 블록 순번(0..19)
+  // 1층 블록(0)은 원래 테마 그대로 → 60층 무렵 +19° → 160층 무렵 −19° → 200층 무렵 다시 0° (블록마다 약 3.8°씩 이동)
+  var tri2 = local <= 5 ? local / 5 : (local <= 15 ? (10 - local) / 5 : (local - 20) / 5);
+  var dh = 19 * tri2 + (sub - 4.5) * 0.7;           // 색상 −19°~+19° (층별 ±3.2° 미세 보정)
+  var dl = 0.05 * Math.sin(local * 1.3);            // 밝기 −5%~+5%
+  return { dh: Math.round(dh * 10) / 10, dl: Math.round(dl * 1000) / 1000, block: block };
+}
+function stageThemeTinted(th, stage){
+  if (!th) return th;
+  var sh = stageBgShift(stage);
+  var copy = {};
+  for (var k in th) copy[k] = th[k];
+  ['bgA', 'bgB', 'bgC', 'floorA', 'floorB', 'floorC', 'glow', 'rim'].forEach(function(k){
+    if (typeof th[k] === 'string' && th[k].charAt(0) === '#') copy[k] = shiftHueHex(th[k], sh.dh, sh.dl);
+  });
+  copy.dh = sh.dh; copy.dl = sh.dl; copy.block = sh.block;
+  return copy;
+}
+function curTheme(){
+  if (!(G.mode === 'stage' && G.theme)) return null;
+  var c = G._themeTint;
+  if (c && c.th === G.theme && c.stage === G.stage) return c.out;
+  var out = stageThemeTinted(G.theme, G.stage);
+  G._themeTint = { th: G.theme, stage: G.stage, out: out };
+  return out;
+}
 function themeRingStart(){ var th = curTheme(); return th ? th.ringStart : 1; }
 function themeDashCdMul(){ var th = curTheme(); return th ? th.dashCdMul : 1; }
 function stageAiParams(stage){
@@ -1552,11 +1686,14 @@ function stageAiParams(stage){
     ringMul:  lerp(0.85, 1.35, t)
   };
   if (boss){
-    p.acc = Math.min(1, p.acc + 0.06);
+    // ⚖️ 보스 속도·템포 완화 (사용자 피드백 "왕이랑 속도차이 너무 심한데?" + 이동속도 MOVE_SCALE 0.80):
+    //    acc +0.06→+0.02(상한 0.95·100층 이하 0.78) · dashGap 0.72→0.86 · react 0.70→0.85 · recover 0.55→0.78 · cdMul 0.94→1.05 · dashP +0.12→+0.06(상한 0.70)
+    p.acc = Math.min(0.95, p.acc + 0.02);
+    if (stage <= 100) p.acc = Math.min(p.acc, 0.78);
     p.noise *= 0.70;
-    p.dashP = Math.min(0.78, p.dashP + 0.12);
-    p.dashGap *= 0.72; p.react *= 0.70; p.recover *= 0.55;
-    p.cdMul *= 0.94; p.itemWant = Math.min(0.65, p.itemWant + 0.15); p.ringMul *= 1.08;
+    p.dashP = Math.min(0.70, p.dashP + 0.06);
+    p.dashGap *= 0.86; p.react *= 0.85; p.recover *= 0.78;
+    p.cdMul *= 1.05; p.itemWant = Math.min(0.65, p.itemWant + 0.15); p.ringMul *= 1.08;
   }
   return p;
 }
@@ -1572,6 +1709,32 @@ function doubleBossAiParams(stage, isGuard){
   p.acc = base.acc * (isGuard ? 0.88 : 0.94);
   p.recover = base.recover * (isGuard ? 1.55 : 1.30);
   p.react = base.react * 1.15;
+  return p;
+}
+/* 👑 100층 챕터 보스 멤버별 AI 파라미터: 1:1은 기존 보스 AI + 멤버 ai 배율,
+   1:2·1:3은 기존 쌍보스 완화(수만큼 한 명당 위협↓)에 멤버별 aggro/accMul/recoverMul/reactMul/ai 배율을 적용 */
+function chapterBossAiParams(stage, m, idx, count){
+  var base = stageAiParams(stage);
+  var p = {};
+  for (var k in base) p[k] = base[k];
+  if (count > 1){
+    var guard = idx > 0;
+    var aggro = (m.aggro !== undefined) ? m.aggro : (guard ? 0.72 : 0.86);
+    p.dashP = base.dashP * aggro;
+    p.dashGap = base.dashGap / aggro;
+    p.acc = base.acc * ((m.accMul !== undefined) ? m.accMul : (guard ? 0.88 : 0.94));
+    p.recover = base.recover * ((m.recoverMul !== undefined) ? m.recoverMul : (guard ? 1.55 : 1.30));
+    p.react = base.react * ((m.reactMul !== undefined) ? m.reactMul : 1.15);
+  }
+  var a = m.ai || null;
+  if (a){
+    if (a.dashGapMul) p.dashGap *= a.dashGapMul;
+    if (a.dashPMul) p.dashP = Math.min(0.92, p.dashP * a.dashPMul);
+    if (a.cdMul) p.cdMul *= a.cdMul;
+    if (a.accMul) p.acc = Math.min(1.0, p.acc * a.accMul);
+    if (a.recoverMul) p.recover *= a.recoverMul;
+    if (a.dashDurMul) p.dashDur *= a.dashDurMul;
+  }
   return p;
 }
 function pickStageAiSize(stage){
@@ -1661,11 +1824,13 @@ var DIFF = {
   hard:   { acc:1.00, noise:0.05, react:0.06, dashP:0.45, dashAng:18, lead:0.05, care:2.0, dashGap:0.12, dashDur:1.00, recover:0.18, cdMul:1.00, itemWant:0.35, ringMul:1 }
 };
 
-// ❤️ 에너지 100 → 0 (라운드마다 100 시작 · 바닥 0) · 낮을수록 멀리 날아감 (100 → 1.00× · 0 → 1.85×)
+// ❤️ 에너지 100 → 0 (라운드마다 100 시작 · 바닥 0) · 낮을수록 멀리 날아감 (100 → 1.00× · 50 → 1.24× · 0 → 1.48×)
 // 일반 부딪힘 -3~-6 · 대시 강타 -7~-12 (💥 파워 업 공격 ×1.25 · 🛡️ 철벽 피격 ×0.5) · 💚 회복: 3.0초에 걸쳐 +35
 var DMG = {
-  max: 100, min: 0, bumpMin: 3, bumpMax: 6, slamMin: 7, slamMax: 12, powerMul: 1.25,
-  koMul: 1.85, healAt: 70, healAmt: 35, healDur: 3.0, staggerT: 0.35, staggerSpeed: 0.68
+  // ⚖️ 에너지 소모 완화 (사용자 피드백 "에너지가 너무 빨리 달어"): 부딪힘·대시 강타 피해 ×0.65 (약 −35%)
+  //    bump 3~6 → 1.95~3.9 · slam 7~12 → 4.55~7.8 (powerMul·koMul·heal·stagger 는 그대로)
+  max: 100, min: 0, bumpMin: 1.95, bumpMax: 3.9, slamMin: 4.55, slamMax: 7.8, powerMul: 1.25,
+  koMul: 1.48, healAt: 70, healAmt: 35, healDur: 3.0, staggerT: 0.35, staggerSpeed: 0.68   // ⚖️ 에너지 100→1.00× · 50→1.24× · 0→1.48× (구 1.85 → 0→1.85×였음)
 };
 function energyMul(e){ return 1 + (1 - Math.max(0, Math.min(100, e.energy)) / 100) * (DMG.koMul - 1); }
 // 링아웃 허용치: 작은 몸은 링 끝까지 버티고, 큰 몸은 조금만 걸쳐도 떨어진다 (보통 기준 rn 대비 −0.55× 차이)
@@ -1682,7 +1847,7 @@ var MOVE_SCALE = 0.80;
 var PHYS = {
   maxSpeed: 2.2 * TEMPO * MOVE_SCALE, accel: 15.0 * TEMPO * MOVE_SCALE, drag: 3.2 * TEMPO,
   dashSpeed: 3.4 * TEMPO, dashDrag: 5.6 * TEMPO, dashTime: 0.24 * 1.15, dashMass: 2.05,
-  rest: 1.15, knock: 0.56, knockWalk: 0.30, vcap: 4.8 * TEMPO,
+  rest: 1.15, knock: 0.72, knockWalk: 0.22, vcap: 4.8 * TEMPO,   // ⚖️ 3단 넉백 분리(2026-12-28 사용자 피드백 "푸시에 맞을때랑 그냥 부딪칠때랑 그리고 에너지가 없을때 밀리는 범위"): 푸시/대시 0.72(구 0.56) vs 그냥 부딪힘 0.22(구 0.30) ≈ 3.3× 차이
   sizeSoft: 0.20,   // 크기별 무게·파워가 넉백/에너지 감소에 반영되는 정도 (0=무시 ~ 1=그대로) — 손맛은 크게, 승률은 40~60% 밸런스
   accSpeedW: 0.15, accPowerW: 0.30,   // 가속도에 속도 배율/파워 배율이 반영되는 가중치 (봇 60판×3 매치업 실측 40~60% 밸런스)
 
@@ -1724,7 +1889,7 @@ var winTier = $('#winTier'), winTierBadge = $('#winTierBadge'), winTierUp = $('#
 var shopModal = $('#shopModal'), shopGrid = $('#shopGrid'), shopToast = $('#shopToast'), shopAction = $('#shopAction');
 var titleTier = $('#titleTier'), stageRow = $('#stageRow'), stageVal = $('#stageVal'), stageLbl = $('#stageLbl'), stageMinus = $('#stageMinus'), stagePlus = $('#stagePlus');
 var againBtn = $('#againBtn');
-var stageMinus10 = $('#stageMinus10'), stagePlus10 = $('#stagePlus10'), stageBestRow = $('#stageBestRow'), themeBadgeEl = $('#themeBadge');
+var stageMinus10 = $('#stageMinus10'), stagePlus10 = $('#stagePlus10'), stageBestRow = $('#stageBestRow'), themeBadgeEl = $('#themeBadge'), bossBadgeEl = $('#bossBadge');
 var titlePreviewCanvas = $('#titlePreview');
 var shopPreviewCanvas = $('#shopPreview');
 var titlePreviewCtx = titlePreviewCanvas.getContext('2d');
@@ -1744,6 +1909,7 @@ var G = {
   ringR: 1,
   round: { n: 1, state: 'intro', t: 0, timer: 0, dur: 0.72, loser: -1, draw: false },
   match: { p1: 0, p2: 0, winner: -1, aiSize: 'normal', aiP: null, stage: 0, boss: null },
+  bossDragMul: 1,
   ringMul: 1,
   dotPop: [0, 0],
   fx: [],
@@ -1763,8 +1929,10 @@ var pointers = new Map();
 var keys = new Set();
 var dbgIn = [null, null];
 var ai = { obsX: 0, obsY: 0.5, noiseT: 0, noiseA: 0, dashRollT: 0, dashing: false, dashHit: false, recoverT: 0, wantItem: false };
-var ai2 = { obsX: 0, obsY: 0.5, noiseT: 0, noiseA: 0, dashRollT: 0, dashing: false, dashHit: false, recoverT: 0, wantItem: false };   // v5: 1:2 쌍보스전 두 번째 AI
-function aiStateFor(idx){ return idx === 2 ? ai2 : ai; }
+var ai2 = { obsX: 0, obsY: 0.5, noiseT: 0, noiseA: 0, dashRollT: 0, dashing: false, dashHit: false, recoverT: 0, wantItem: false };   // ⚔ 다중 보스 두 번째 AI
+var ai3 = { obsX: 0, obsY: 0.5, noiseT: 0, noiseA: 0, dashRollT: 0, dashing: false, dashHit: false, recoverT: 0, wantItem: false };   // 🌀 700층 미니 삼총사 세 번째 AI
+var AI_STATES = [null, ai, ai2, ai3];
+function aiStateFor(idx){ return AI_STATES[idx] || ai; }
 var safe = { t: 0, r: 0, b: 0, l: 0 };
 var preview = { blink: 1.6, blinkT: 0, x: -0.3, trail: [], sizeCur: 1 };
 var shopToastTimer = 0;
@@ -2170,8 +2338,14 @@ function refreshPickers(){
   $('#cardP2').classList.toggle('hidden', G.mode !== '2p');
   if (stageBestRow) stageBestRow.classList.toggle('hidden', G.mode !== 'stage');
   if (themeBadgeEl) themeBadgeEl.classList.toggle('hidden', G.mode !== 'stage');
+  var curBoss = G.mode === 'stage' ? bossForStage(G.stage) : null;
+  if (bossBadgeEl){
+    if (curBoss && curBoss.chapter){ bossBadgeEl.classList.remove('hidden'); bossBadgeEl.textContent = bossBadgeText(G.stage); }
+    else if (curBoss){ bossBadgeEl.classList.remove('hidden'); bossBadgeEl.textContent = bossBadgeText(G.stage); }
+    else { bossBadgeEl.classList.add('hidden'); bossBadgeEl.textContent = ''; }
+  }
   if (stageLbl) stageLbl.textContent = shop.bestStage + '층';
-  if (stageVal) stageVal.textContent = G.stage + '층' + (isDoubleBossStage(G.stage) ? ' ⚔️' : (isBossStage(G.stage) ? ' 👑' : ''));
+  if (stageVal) stageVal.textContent = G.stage + '층' + (curBoss && curBoss.chapter ? ' ' + curBoss.emoji : (isBossStage(G.stage) ? ' 👑' : ''));
   if (stageMinus) stageMinus.disabled = G.stage <= 1;
   if (stagePlus) stagePlus.disabled = G.stage >= maxStage;
   if (stageMinus10) stageMinus10.disabled = G.stage <= 1;
@@ -2182,7 +2356,7 @@ function refreshPickers(){
     themeBadgeEl.style.setProperty('--tg', thSel.glow);
   }
   var sb = $('#startBtn');
-  if (sb) sb.textContent = G.mode === 'stage' ? ('▶ ' + G.stage + '층 도전' + (isDoubleBossStage(G.stage) ? ' ⚔️' : (isBossStage(G.stage) ? ' 👑' : '!')) ) : '▶ 밀어! 시작';
+  if (sb) sb.textContent = G.mode === 'stage' ? ('▶ ' + G.stage + '층 도전' + (curBoss && curBoss.chapter ? ' ' + curBoss.emoji : (isBossStage(G.stage) ? ' 👑' : '!')) ) : '▶ 밀어! 시작';
   $('#tagP1').style.background = sk ? ('linear-gradient(135deg,' + sk.grad[0] + ',' + sk.grad[1] + ' 60%,' + sk.grad[2] + ')') : COLORS[G.p1c].c;
   $('#tagP2').style.background = COLORS[G.p2c].c;
   $('#hintP1').textContent = SIZES[G.p1s].hint;
@@ -2744,7 +2918,7 @@ function pillHit(x, y){
 function createEnt(o){
   var sz = SIZES[o.sizeKey] || SIZES.normal;
   return {
-    sz: sz, color: o.color, isAI: !!o.isAI, idx: 0, aiP: null, knockOut: 1, dmgGainMul: 1, name: o.name || null,
+    sz: sz, color: o.color, isAI: !!o.isAI, evoTier: o.evoTier || 0, evoBoss: !!o.evoBoss, towerVariety: !!o.towerVariety, powerAura: !!o.powerAura, idx: 0, aiP: null, knockOut: 1, dmgGainMul: 1, name: o.name || null,
     colorKey: o.colorKey || null,
     skin: o.skin || null,
     hat: o.hat || 'none',
@@ -2817,6 +2991,28 @@ function makeBossEnt(cfg, sizeKey){
     sizeKey: sizeKey || cfg.size || 'normal', isAI: true, faceId: bs.id, name: cfg.name || null
   });
 }
+/* 👑 100층 챕터 보스 멤버 1명 생성: 기존 보스 스킨 그대로 + 몸집·무게·속도·넉백·받는 충격·영구 파워 오라 기믹 부여 */
+function makeChapterBossEnt(m, stage, idx, count){
+  var ent = makeBossEnt(m, m.size || 'normal');
+  if (m.bodyR) ent.r = m.bodyR;
+  if (m.massMul || m.speedMul || m.powerMul){
+    var sz = {};
+    for (var k in ent.sz) sz[k] = ent.sz[k];
+    if (m.massMul) sz.mass = sz.mass * m.massMul;
+    if (m.speedMul) sz.speed = sz.speed * m.speedMul;
+    if (m.powerMul) sz.power = sz.power * m.powerMul;
+    ent.sz = sz;
+  }
+  ent.aiP = chapterBossAiParams(stage, m, idx, count);
+  ent.knockOut = (m.knockOut !== undefined) ? m.knockOut : (count > 1 ? (idx > 0 ? 0.78 : 0.88) : 1);
+  ent.dmgGainMul = (m.dmgGainMul !== undefined) ? m.dmgGainMul : (count > 1 ? (idx > 0 ? 1.45 : 1.30) : 1);
+  ent.name = m.name || null;
+  ent.guard = idx > 0;
+  ent.role = idx === 0 ? 'main' : (count >= 3 ? 'mini' : 'guard');
+  ent.evoTier = evoBossTierOf(stage); ent.evoBoss = true;   // 챕터 보스 — 기존 스킨·이름 유지 + 한 단계 앞선 진화 오라
+  if (m.powerAura) ent.powerAura = true;
+  return ent;
+}
 function startMatch(){
   ensureAudio();
   if (G.shopOpen) closeShop();
@@ -2828,10 +3024,11 @@ function startMatch(){
     stage = clamp(Math.floor(G.stage) || 1, 1, stageUnlockedMax());
     G.stage = stage;
     var bd = bossForStage(stage);
-    if (bd && bd.double){
-      doubleBoss = true; bosses = bd; boss = bd;   // 메인 보스 정보가 boss 에도 들어가도록 (배너·타이틀 색)
-      aiP = doubleBossAiParams(stage, false);
-      aiSize = bd.main.size || 'large';
+    if (bd && bd.chapter){
+      // 👑 100층 단위 챕터 보스: 100·300·400·600은 1:1 솔로 거인/탱커/돌진/불꽃, 200·500·800·900·1000은 1:2, 700은 1:3 미니 삼총사
+      boss = bd; bosses = bd; doubleBoss = bd.count > 1;
+      aiP = chapterBossAiParams(stage, bd.members[0], 0, bd.count);
+      aiSize = bd.members[0].size || 'large';
     } else if (bd){
       boss = bd; aiP = stageAiParams(stage); aiSize = bd.size;
     } else {
@@ -2842,6 +3039,7 @@ function startMatch(){
   }
   G.match = { p1: 0, p2: 0, winner: -1, aiSize: aiSize, aiP: aiP, stage: stage, boss: boss, double: doubleBoss, bosses: bosses };
   G.theme = (G.mode === 'stage') ? themeForStage(stage) : null;   // 🎨 천층의 탑 층별 아레나 테마
+  G.bossDragMul = (G.mode === 'stage' && boss && boss.chapter && boss.dragMul) ? boss.dragMul : 1;   // ❄️ 500층 빙결 보스: 바닥 마찰 배율
   G.ringMul = (G.mode === 'stage' && aiP) ? aiP.ringMul * (G.theme ? G.theme.ringRateMul : 1) : 1;
   G.earn = { roundWins: 0, roundPts: 0, matchPts: 0, streakPts: 0, total: 0, stagePts: 0, lpBase: 0, lpBonus: 0, lpDelta: 0, lp: shop.lp, promoted: false, promotedTier: null, stageCleared: false, firstClear: false };
   G.screen = 'play';
@@ -2853,18 +3051,25 @@ function startMatch(){
   hideOverlays();
   var p1 = createEnt(p1EntOpts());
   var ents = [p1];
-  if (G.mode === 'stage' && doubleBoss && bosses){
-    // ⚔ 1:2 쌍보스전: 메인 보스 + 수호자 (서로 다른 행성/코스튬, 1명당 위협은 낮추고 받는 충격은 크게)
-    var mEnt = makeBossEnt(bosses.main, bosses.main.size || 'large');
-    mEnt.aiP = doubleBossAiParams(stage, false); mEnt.knockOut = 0.88; mEnt.dmgGainMul = 1.30; mEnt.name = bosses.main.name; mEnt.guard = false;
-    var gEnt = makeBossEnt(bosses.guard, bosses.guard.size || 'normal');
-    gEnt.aiP = doubleBossAiParams(stage, true); gEnt.knockOut = 0.78; gEnt.dmgGainMul = 1.45; gEnt.name = bosses.guard.name; gEnt.guard = true;
-    ents.push(mEnt); ents.push(gEnt);
+  if (G.mode === 'stage' && boss && boss.chapter){
+    // 👑 챕터 보스: 멤버 수만큼(1~3명) 생성 — 1:1 거대 왕부터 1:3 미니 삼총사까지
+    for (var mi = 0; mi < boss.members.length; mi++) ents.push(makeChapterBossEnt(boss.members[mi], stage, mi, boss.count));
   } else if (G.mode === 'stage' && boss){
-    ents.push(makeBossEnt(boss, aiSize));
+    var bEnt = makeBossEnt(boss, aiSize);
+    bEnt.evoTier = evoBossTierOf(stage); bEnt.evoBoss = true;   // 10층 단위 1:1 보스 — 스킨 유지 + 진화 오라
+    ents.push(bEnt);
   } else {
     var o2 = p2EntOpts();
     o2.sizeKey = G.match.aiSize;
+    if (G.mode === 'stage' && stage > 0){
+      // 👑 천층의 탑 10단계 진화 외형 유지(100층마다 머리장식·날개·오라) + 🌈 일반층은 층 시드 랜덤 색·표정
+      o2.evoTier = evoTierOf(stage);
+      o2.evoBoss = false;
+      o2.towerVariety = true;
+      var fv = towerFloorVariety(stage);
+      o2.color = fv.color;
+      o2.faceId = fv.faceId;
+    }
     ents.push(createEnt(o2));
   }
   for (var ei = 0; ei < ents.length; ei++) ents[ei].idx = ei;
@@ -2901,17 +3106,27 @@ function startRound(n){
     NET.eo = [];
     NET.lastSentState = '';
   } else if (G.ents.length > 2){
-    // ⚔ 1:2 쌍보스전: 플레이어 아래, 두 적이 위 좌·우
+    // ⚔ 1:2 쌍보스 · 🌀 1:3 미니 삼총사: 플레이어 아래, 적들은 위쪽에 흩어 놓는다
     a.x = 0; a.y = 0.5; a.lastInX = 0; a.lastInY = -1;
-    G.ents[1].x = -0.52; G.ents[1].y = -0.42; G.ents[1].lastInX = 0; G.ents[1].lastInY = 1;
-    G.ents[2].x = 0.52; G.ents[2].y = -0.42; G.ents[2].lastInX = 0; G.ents[2].lastInY = 1;
+    var foes = G.ents.length - 1;
+    if (foes === 3){
+      var pos3 = [[-0.56, -0.28], [0, -0.56], [0.56, -0.28]];
+      for (var pi3 = 0; pi3 < 3; pi3++){ G.ents[pi3 + 1].x = pos3[pi3][0]; G.ents[pi3 + 1].y = pos3[pi3][1]; G.ents[pi3 + 1].lastInX = 0; G.ents[pi3 + 1].lastInY = 1; }
+    } else {
+      G.ents[1].x = -0.52; G.ents[1].y = -0.42; G.ents[1].lastInX = 0; G.ents[1].lastInY = 1;
+      G.ents[2].x = 0.52; G.ents[2].y = -0.42; G.ents[2].lastInX = 0; G.ents[2].lastInY = 1;
+      for (var pi2 = 3; pi2 < G.ents.length; pi2++){ G.ents[pi2].x = 0; G.ents[pi2].y = -0.42; G.ents[pi2].lastInX = 0; G.ents[pi2].lastInY = 1; }
+    }
   } else {
-    a.x = 0; a.y = 0.5; b.x = 0; b.y = -0.5;
+    // 1:1 — 거대 왕(bodyR 45)처럼 몸집이 큰 보스는 링 안쪽으로 살짝 더 올려 시작
+    var oy = b && b.rn > 0.21 ? -(0.5 + Math.min(0.10, (b.rn - 0.21) * 0.95)) : -0.5;
+    a.x = 0; a.y = 0.5; b.x = 0; b.y = oy;
     a.lastInX = 0; a.lastInY = -1; b.lastInX = 0; b.lastInY = 1;
   }
   aiReset();
-  if (n === 1 && G.match.double && G.match.bosses){
-    G.banner = { text: '👑 DOUBLE BOSS ' + G.match.stage + 'F!', sub: G.match.bosses.title, t: 0, dur: 1.4, boss: true };
+  if (n === 1 && G.match.boss && G.match.boss.chapter){
+    var cb = G.match.boss;
+    G.banner = { text: cb.emoji + ' ' + cb.title, sub: '(1:' + cb.count + ') ' + cb.note, t: 0, dur: 1.5, boss: true };
     sfxBossStart();
   } else if (n === 1 && G.match.boss){
     G.banner = { text: '👑 BOSS ' + G.match.stage + 'F!', sub: G.match.boss.title, t: 0, dur: 1.3, boss: true };
@@ -2922,7 +3137,7 @@ function startRound(n){
   }
 }
 function aiResetEnt(st){ st.obsX = 0; st.obsY = 0.5; st.noiseT = 0; st.noiseA = 0; st.dashRollT = 0; st.dashing = false; st.dashHit = false; st.recoverT = 0; st.wantItem = false; }
-function aiReset(){ aiResetEnt(ai); aiResetEnt(ai2); }
+function aiReset(){ for (var i = 1; i < AI_STATES.length; i++) if (AI_STATES[i]) aiResetEnt(AI_STATES[i]); }
 
 /* ============================================================
    input
@@ -3288,7 +3503,7 @@ function stepPhysics(dt){
         e.vx += e.input.x * acc * h;
         e.vy += e.input.y * acc * h;
       }
-      var f = Math.exp(-(e.dashT > 0 ? PHYS.dashDrag : PHYS.drag * ((G.theme && G.mode === 'stage') ? G.theme.dragMul : 1)) * h);
+      var f = Math.exp(-(e.dashT > 0 ? PHYS.dashDrag : PHYS.drag * ((G.theme && G.mode === 'stage') ? G.theme.dragMul : 1) * (G.bossDragMul || 1)) * h);
       e.vx *= f; e.vy *= f;
       var sp = Math.hypot(e.vx, e.vy);
       if (e.dashT > 0){
@@ -3322,7 +3537,7 @@ function collidePair(a, b, full){
   var d = Math.hypot(dx, dy);
   var minD = a.rn + b.rn;
   if (d >= minD) return;
-  if (d < 1e-5){ dx = 0; dy = 1; d = 1; }
+  if (d < 1e-5){ dx = 0; dy = 1e-4; d = 1e-4; }   // 완전히 같은 좌표(다중 보스)라도 겹침을 바르게 밀어내도록 (overlap 음수·과도한 법선 방지)
   var nx = dx / d, ny = dy / d;
   var overlap = minD - d;
   if (!full){
@@ -3346,8 +3561,9 @@ function collidePair(a, b, full){
     var j = -(1 + PHYS.rest) * vn / invS * kn;
     // each side's outgoing blow is scaled by its power (size) and the target's mass is inside inv
     // 💥 파워 업: +40% outgoing knockback (7s) · 🛡️ 철벽: -45% incoming knockback (7s)
-    var multA = a.powerT > 0 ? ITEM.powerKnock : 1;
-    var multB = b.powerT > 0 ? ITEM.powerKnock : 1;
+    // 🔥 불꽃 파워 왕(powerAura): 영구 불꽃 오라지만 넉백은 멤버 knockOut(1.22×)으로만 계산한다 (ITEM.powerKnock 중복 방지)
+    var multA = (a.powerT > 0 && !a.powerAura) ? ITEM.powerKnock : 1;
+    var multB = (b.powerT > 0 && !b.powerAura) ? ITEM.powerKnock : 1;
     var cutA = a.shieldT > 0 ? ITEM.shieldCut : 1;
     var cutB = b.shieldT > 0 ? ITEM.shieldCut : 1;
     // 🛡️ 철벽: 받는 넉백 0.42× + 받는 충격% 누적도 절반
@@ -3383,8 +3599,8 @@ function collidePair(a, b, full){
       var lossA, lossB;
       if (!aDash && !bDash){ lossA = bumpRoll * fA; lossB = bumpRoll * fB; }
       else if (aDash && bDash){ lossA = slamRoll * fA; lossB = slamRoll * fB; }
-      else if (aDash){ lossB = slamRoll * fB * (a.powerT > 0 ? DMG.powerMul : 1); lossA = slamRoll * 0.30 * fA; }
-      else { lossA = slamRoll * fA * (b.powerT > 0 ? DMG.powerMul : 1); lossB = slamRoll * 0.30 * fB; }
+      else if (aDash){ lossB = slamRoll * fB * ((a.powerT > 0 && !a.powerAura) ? DMG.powerMul : 1); lossA = slamRoll * 0.30 * fA; }
+      else { lossA = slamRoll * fA * ((b.powerT > 0 && !b.powerAura) ? DMG.powerMul : 1); lossB = slamRoll * 0.30 * fB; }
       a.energy = Math.max(0, a.energy - lossA);
       b.energy = Math.max(0, b.energy - lossB);
       // brief hit-stagger on heavy hits: the heavier-hit side dips to 0.68x walk speed for 0.35s (no permanent slow)
@@ -3750,6 +3966,8 @@ function showWin(){
     var stage = m.stage;
     var boss = m.boss;
     var doubleBoss = !!m.double;
+    var chapterBoss = !!(boss && boss.chapter);
+    var bossBadgeTxt = boss ? (bossBadgeLabel(stage) + ' · ') : '';
     var cleared = (w === 0);
     e.stageCleared = cleared;
     if (cleared){
@@ -3769,15 +3987,15 @@ function showWin(){
         if (stage > shop.bestStage) shop.bestStage = Math.min(TOWER_MAX, stage);
       }
       shop.aiStreak++;
-      e.lpBase = doubleBoss ? 80 : (boss ? 50 : 25);
+      e.lpBase = (chapterBoss || doubleBoss) ? 80 : (boss ? 50 : 25);
       e.lpBonus = shop.aiStreak >= 5 ? 10 : (shop.aiStreak >= 3 ? 5 : 0);
       e.lpDelta = e.lpBase + e.lpBonus;
       shop.wins++;
       if (stage === TOWER_MAX) winTitle.textContent = '🏆 천층의 탑 정복!!';
       else if (msFirst) winTitle.textContent = '🎉 챕터 클리어!';
-      else if (doubleBoss) winTitle.textContent = '⚔️ 쌍보스 격파!';
-      else winTitle.textContent = boss ? '👑 보스 격파!' : ('스테이지 ' + stage + '층 클리어!');
-      winEmoji.textContent = stage === TOWER_MAX ? '👑' : (msFirst ? '🏅' : (doubleBoss ? '⚔️' : (boss ? '👑' : '🏆')));
+      else if (boss) winTitle.textContent = (boss.emoji || '👑') + ' ' + boss.title + ' 격파!';
+      else winTitle.textContent = '스테이지 ' + stage + '층 클리어!';
+      winEmoji.textContent = stage === TOWER_MAX ? '👑' : (msFirst ? '🏅' : (boss ? (boss.emoji || '👑') : '🏆'));
       // 🎉 챕터 클리어 축하 배지 (승리 카드 안)
       if (winChapterEl){
         if (msFirst){
@@ -3791,19 +4009,19 @@ function showWin(){
       }
       e.total = pts + msBonus;
       winPtsTotal.textContent = '+' + fmtPts(pts + msBonus) + ' P 획득!';
-      winPtsBreak.textContent = (doubleBoss ? '⚔️ ' + boss.title + ' (1:2 쌍보스) · ' : (boss ? '👑 ' + boss.title + ' · ' : '')) + (first ? (boss ? '보스 첫 클리어' : '첫 클리어') : (boss ? '재격파' : '재도전 클리어')) + ' +' + fmtPts(pts) + ' P'
+      winPtsBreak.textContent = bossBadgeTxt + (first ? (boss ? '보스 첫 클리어' : '첫 클리어') : (boss ? '재격파' : '재도전 클리어')) + ' +' + fmtPts(pts) + ' P'
         + (msBonus ? (' · 🏅 챕터 클리어 보너스 +' + fmtPts(msBonus) + ' P') : '');
       if (stage < TOWER_MAX) G.stage = stage + 1;
       againBtn.textContent = stage < TOWER_MAX ? ('▶ 다음 층 (' + (stage + 1) + '층)') : '🔄 다시 하기';
     } else {
       shop.aiStreak = 0;
-      e.lpDelta = doubleBoss ? -20 : (boss ? -15 : -10);
+      e.lpDelta = (chapterBoss || doubleBoss) ? -20 : (boss ? -15 : -10);
       shop.losses++;
       winTitle.textContent = '아쉽다… ' + stage + '층 실패';
       winEmoji.textContent = '💥';
       e.total = 0; e.stagePts = 0;
       winPtsTotal.textContent = '+0 P';
-      winPtsBreak.textContent = (doubleBoss ? '⚔️ ' + boss.title + ' (1:2 쌍보스) · ' : (boss ? '👑 ' + boss.title + ' · ' : '')) + '다시 도전하면 꼭 이겨요!';
+      winPtsBreak.textContent = bossBadgeTxt + '다시 도전하면 꼭 이겨요!';
       againBtn.textContent = '🔄 다시 도전';
     }
     lr = applyLP(e.lpDelta);
@@ -3942,7 +4160,8 @@ function updateEntTimers(dt){
     if (e.btnPress > 0) e.btnPress = Math.max(0, e.btnPress - dt * 5);
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt * 6);
     if (G.screen === 'play'){
-      if (e.powerT > 0) e.powerT = Math.max(0, e.powerT - dt);
+      if (e.powerAura && G.round.state === 'active' && !e.falling) e.powerT = Math.max(e.powerT, 0.5);   // 🔥 불꽃 파워 왕: 영구 파워 업 불꽃 오라
+      else if (e.powerT > 0) e.powerT = Math.max(0, e.powerT - dt);
       if (e.shieldT > 0) e.shieldT = Math.max(0, e.shieldT - dt);
       if (e.staggerT > 0) e.staggerT = Math.max(0, e.staggerT - dt);
       if (e.healT > 0) e.healT = Math.max(0, e.healT - dt);
@@ -4083,11 +4302,9 @@ function spawnEdgeItem(kind, ang){
   G.item = { kind: kind, x: Math.cos(a) * d, y: Math.sin(a) * d, t: 0, life: ITEM.life, ang: a, pop: 0 };
   if (G.mode !== '2p' && G.mode !== 'online'){
     var p = (G.match.aiP && typeof G.match.aiP.itemWant === 'number') ? G.match.aiP.itemWant : (G.diff === 'easy' ? 0 : (G.diff === 'normal' ? 0.25 : 0.35));
-    ai.wantItem = Math.random() < p;
-    ai2.wantItem = Math.random() < p * 0.8;
+    for (var aiw = 1; aiw < AI_STATES.length; aiw++){ if (AI_STATES[aiw]) AI_STATES[aiw].wantItem = Math.random() < p * (aiw === 1 ? 1 : 0.8); }
   } else {
-    ai.wantItem = false;
-    ai2.wantItem = false;
+    for (var aiw2 = 1; aiw2 < AI_STATES.length; aiw2++){ if (AI_STATES[aiw2]) AI_STATES[aiw2].wantItem = false; }
   }
   return G.item;
 }
@@ -4420,8 +4637,9 @@ function drawArena(view, ringR){
     }
   }
 }
-function drawFace(e, r){
-  var ink = e.faceId === 'blackhole' ? '#eef6ff' : '#241a3d';
+function drawFaceCore(e, r){
+  var cosmicTen = (e.evoTier === 10 && !e.evoBoss && e.towerVariety);
+  var ink = e.faceId === 'blackhole' ? '#eef6ff' : (cosmicTen ? '#FFE9A0' : '#241a3d');
   var look = (e.lookX || 0) * r * 0.07, lookY = (e.lookY || 0) * r * 0.07;
   var ex = r * 0.32, ey = -r * 0.05;
   ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -4456,6 +4674,8 @@ function drawFace(e, r){
     return;
   }
   var blink = e.blinkT > 0;
+  // 👑 천층의 탑 진화 표정 (일반 AI 전용 · 층별 랜덤 표정을 쓰는 일반층은 제외)
+  if (e.evoTier > 0 && !e.evoBoss && EVO_FACE[e.evoTier] && !e.towerVariety){ EVO_FACE[e.evoTier](e, r); return; }
 
   // 1. 분홍 · 러블리 — sparkling round eyes + rosy blush + sweet wide smile
   if (face === 'pink'){
@@ -4787,6 +5007,26 @@ function drawFace(e, r){
   ctx.lineWidth = Math.max(1.8, r * 0.08);
   ctx.beginPath(); ctx.arc(look, r * 0.20, r * 0.16, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
 }
+/* 🌈 층별 랜덤 표정(일반층) + 5·8단계 진화 시그니처 눈썹은 그대로 덮어써서 100층 진화 느낌을 유지 */
+var EVO_FACE_BROWS = {
+  5: function(e, r){   // 도전 — 비장한 눈썹
+    var look = (e.lookX || 0) * r * 0.07, lookY = (e.lookY || 0) * r * 0.07;
+    ctx.strokeStyle = '#241a3d'; ctx.lineWidth = Math.max(2.2, r * 0.095); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-r * 0.48 + look, -r * 0.34 + lookY); ctx.lineTo(-r * 0.20 + look, -r * 0.23 + lookY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.48 + look, -r * 0.34 + lookY); ctx.lineTo(r * 0.20 + look, -r * 0.23 + lookY); ctx.stroke();
+  },
+  8: function(e, r){   // 화염 — 사나운 불꽃 눈썹
+    var look = (e.lookX || 0) * r * 0.05, lookY = (e.lookY || 0) * r * 0.05;
+    var ex = r * 0.32, ey = -r * 0.04;
+    ctx.strokeStyle = '#3A0A04'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2.4, r * 0.11);
+    ctx.beginPath(); ctx.moveTo(-ex - r * 0.19, ey - r * 0.36); ctx.lineTo(-ex + r * 0.13, ey - r * 0.15); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex + r * 0.19, ey - r * 0.36); ctx.lineTo(ex - r * 0.13, ey - r * 0.15); ctx.stroke();
+  }
+};
+function drawFace(e, r){
+  drawFaceCore(e, r);
+  if (e.towerVariety && !e.evoBoss && !e.happy && !(e.faceT > 0 || e.dashT > 0 || e.falling) && EVO_FACE_BROWS[e.evoTier]) EVO_FACE_BROWS[e.evoTier](e, r);
+}
 function drawChar(e, view, alpha, bob){
   var Rp = view.R;
   var px = view.cx + e.x * Rp;
@@ -4862,6 +5102,8 @@ function drawChar(e, view, alpha, bob){
     ctx.beginPath(); ctx.arc(0, 0, r * (1.62 + 0.07 * Math.sin(G.time * 9 + 1)), 0, TAU); ctx.stroke();
     ctx.restore();
   }
+  // 👑 천층의 탑 10단계 진화 아우라 (몸 뒤)
+  if (e.evoTier > 0 && !e.falling && EVO_AURA[e.evoTier]) EVO_AURA[e.evoTier](e, r);
   // ⚡ 더블 대시: 노란 회전 스피드라인 오라
   if (e.dashCharges > 0 && !e.falling){
     ctx.save();
@@ -4877,8 +5119,10 @@ function drawChar(e, view, alpha, bob){
   }
   // 🪽 wings (behind the body)
   if (e.wings && e.wings !== 'none' && WING_DRAWERS[e.wings]) WING_DRAWERS[e.wings](e, r);
-  // AI antenna
-  if (e.isAI){
+  // 👑 천층의 탑 10단계 진화 날개 (일반 AI 전용 · 보스는 기존 날개가 없을 때만)
+  if (e.evoTier > 0 && EVO_WINGS[e.evoTier] && (!e.evoBoss || e.wings === 'none')) EVO_WINGS[e.evoTier](e, r);
+  // AI antenna (진화한 일반 AI는 진화 머리 장식으로 대체)
+  if (e.isAI && !(e.evoTier > 0 && !e.evoBoss)){
     ctx.strokeStyle = darken(e.color, 0.25); ctx.lineWidth = Math.max(2, r * 0.10); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(0, -r * 0.94); ctx.quadraticCurveTo(r * 0.04, -r * 1.34, r * 0.16, -r * 1.38); ctx.stroke();
     ctx.fillStyle = lighten(e.color, 0.4);
@@ -4887,6 +5131,8 @@ function drawChar(e, view, alpha, bob){
   }
   // body (base color or special skin)
   drawBody(e, r);
+  // 👑 6단계(돌풍) 번개 줄무늬 — 몸 안쪽 클립 오버레이
+  if (e.evoTier === 6 && !e.evoBoss){ ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.985, 0, TAU); ctx.clip(); drawEvoBoltStripes(r); ctx.restore(); }
   var outCol = e.skin && SKIN_BY[e.skin] ? SKIN_BY[e.skin].outline : darken(e.color, 0.42);
   // 🎨 pattern overlay (clipped to the body)
   if (e.pattern && e.pattern !== 'none' && PATTERN_DRAWERS[e.pattern]){
@@ -4916,16 +5162,22 @@ function drawChar(e, view, alpha, bob){
   ctx.globalAlpha = 0.45 * a;
   ctx.beginPath(); ctx.arc(-r * 0.06, -r * 0.66, r * 0.06, 0, TAU); ctx.fill();
   ctx.restore();
-  // blush
-  ctx.fillStyle = 'rgba(255,86,132,0.42)';
-  ctx.beginPath(); ctx.ellipse(-r * 0.56, r * 0.22, r * 0.19, r * 0.115, 0, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.22, r * 0.19, r * 0.115, 0, 0, TAU); ctx.fill();
+  // blush (10단계 우주 황제는 흑요석 몸체라 생략)
+  if (!(e.evoTier === 10 && !e.evoBoss)){
+    ctx.fillStyle = 'rgba(255,86,132,0.42)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.56, r * 0.22, r * 0.19, r * 0.115, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.22, r * 0.19, r * 0.115, 0, 0, TAU); ctx.fill();
+  }
   // face (persona by color / skin)
   drawFace(e, r);
   // 🕶️ glasses
   if (e.glasses && e.glasses !== 'none' && GLASS_DRAWERS[e.glasses]) GLASS_DRAWERS[e.glasses](e, r);
+  // 👑 진화 선글라스 · 바이저 (일반 AI 전용)
+  if (e.evoTier > 0 && !e.evoBoss && EVO_GLASS[e.evoTier]) EVO_GLASS[e.evoTier](e, r);
   // head accessory
   if (e.hat && e.hat !== 'none' && HAT_DRAWERS[e.hat]) HAT_DRAWERS[e.hat](e, r);
+  // 👑 진화 머리 장식 (보스는 기존 모자 유지 · 모자가 없을 때만)
+  if (e.evoTier > 0 && EVO_HEAD[e.evoTier] && (!e.evoBoss || e.hat === 'none')) EVO_HEAD[e.evoTier](e, r);
   // 💚 회복 중: 은은하게 차오르는 초록 오라 링 (3초 동안)
   if ((e.healRegen > 0 || e.healT > 0) && !e.falling){
     var hl = e.healT / 0.5;
@@ -4978,6 +5230,8 @@ function drawChar(e, view, alpha, bob){
 }
 
 function drawBody(e, r){
+  // 👑 10단계 우주 황제 — 흑요석-금빛 성운 은하 몸체
+  if (e.evoTier === 10 && !e.evoBoss){ evoNebulaBody(r); return; }
   var sk = e.skin && SKIN_BY[e.skin] ? SKIN_BY[e.skin] : null;
   var bg, i, stars;
   if (sk && sk.premium){
@@ -5786,6 +6040,690 @@ var WING_DRAWERS = {
     }
   }
 };
+/* ============================================================
+   👑 천층의 탑 10단계 진화 AI 외형 (1~100층 입문 → 901~1000층 우주 황제)
+   100층마다 1단계 진화 · 순수 캔버스 벡터(외부 이미지 없음) · 기존 둥근 공 몸체 유지
+============================================================ */
+var EVO_TIERS = [
+  null,
+  { tier:1,  name:'입문',      range:'1~100층',    color:'#FF9EC4' },
+  { tier:2,  name:'새싹',      range:'101~200층',  color:'#74CCFF' },
+  { tier:3,  name:'수련',      range:'201~300층',  color:'#5FE3A5' },
+  { tier:4,  name:'루키',      range:'301~400층',  color:'#FFD23F' },
+  { tier:5,  name:'도전',      range:'401~500층',  color:'#FF9A3D' },
+  { tier:6,  name:'돌풍',      range:'501~600층',  color:'#FF6659' },
+  { tier:7,  name:'마기',      range:'601~700층',  color:'#A066FF' },
+  { tier:8,  name:'화염',      range:'701~800층',  color:'#D63A22' },
+  { tier:9,  name:'성운',      range:'801~900층',  color:'#5FB8FF' },
+  { tier:10, name:'우주 황제', range:'901~1000층', color:'#2A1E5C' }
+];
+function evoTierOf(stage){ stage = Math.floor(stage || 0); if (stage < 1) return 0; return Math.min(10, Math.ceil(stage / 100)); }
+/* 챕터(100층 단위) 보스는 한 단계 앞선 위엄을 미리 보여 준다 (100층 → 2단계 … 900·1000층 → 10단계)
+   · 오라가 없는 5단계는 건너뛰어 보스가 항상 진화 오라를 두르게 한다 (400층 보스 → 6단계) */
+function evoBossTierOf(stage){
+  var t = evoTierOf(stage); if (t < 1) return 0;
+  var bt = Math.min(10, t + 1);
+  if (typeof EVO_AURA !== 'undefined' && EVO_AURA && !EVO_AURA[bt] && bt < 10) bt += 1;
+  return Math.min(10, bt);
+}
+
+/* ---------- 10단계 우주 황제 몸체: 흑요석-금빛 성운 은하 ---------- */
+function evoNebulaBody(r){
+  var t = G.time;
+  ctx.save();
+  var bg = ctx.createRadialGradient(-r * 0.28, -r * 0.34, r * 0.05, 0, 0, r * 1.04);
+  bg.addColorStop(0, '#3B2E6E'); bg.addColorStop(0.32, '#1D1544'); bg.addColorStop(0.68, '#0B0720'); bg.addColorStop(1, '#040310');
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = bg; ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.97, 0, TAU); ctx.clip();
+  var g1 = ctx.createRadialGradient(r * 0.30, -r * 0.20, r * 0.02, r * 0.30, -r * 0.20, r * 0.62);
+  g1.addColorStop(0, 'rgba(255,196,80,0.55)'); g1.addColorStop(0.55, 'rgba(255,140,52,0.18)'); g1.addColorStop(1, 'rgba(255,140,52,0)');
+  ctx.fillStyle = g1; ctx.beginPath(); ctx.arc(r * 0.30, -r * 0.20, r * 0.62, 0, TAU); ctx.fill();
+  var g2 = ctx.createRadialGradient(-r * 0.34, r * 0.30, r * 0.02, -r * 0.34, r * 0.30, r * 0.66);
+  g2.addColorStop(0, 'rgba(150,96,255,0.50)'); g2.addColorStop(0.60, 'rgba(110,70,220,0.16)'); g2.addColorStop(1, 'rgba(110,70,220,0)');
+  ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(-r * 0.34, r * 0.30, r * 0.66, 0, TAU); ctx.fill();
+  var stars = [[-0.52,-0.22,0.055,0.2],[0.50,-0.44,0.045,1.3],[0.56,0.16,0.04,2.4],[-0.14,0.52,0.05,3.1],[-0.34,-0.58,0.036,4.0],[0.16,0.30,0.034,4.9],[0.34,0.56,0.03,0.8],[-0.62,0.14,0.032,2.0],[0.08,-0.66,0.03,5.4]];
+  for (var i = 0; i < stars.length; i++){
+    var tw = 0.5 + 0.5 * Math.sin(t * 2.6 + stars[i][3]);
+    ctx.fillStyle = 'rgba(255,244,200,' + (0.45 + 0.55 * tw).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(stars[i][0] * r, stars[i][1] * r, stars[i][2] * r * (0.8 + 0.4 * tw), 0, TAU); ctx.fill();
+  }
+  ctx.save(); ctx.rotate(t * 0.35);
+  ctx.strokeStyle = 'rgba(255,214,120,0.42)'; ctx.lineWidth = r * 0.10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 0.86, r * 0.34, 0.45, 0.2, 2.1); ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,110,255,0.42)'; ctx.lineWidth = r * 0.09;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 0.86, r * 0.34, 0.45, 3.3, 5.2); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  ctx.lineWidth = Math.max(2.2, r * 0.09); ctx.strokeStyle = '#FFD45C';
+  ctx.shadowColor = '#FFB627'; ctx.shadowBlur = r * 0.45;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = Math.max(1, r * 0.035); ctx.strokeStyle = 'rgba(255,246,200,0.8)';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.93, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- 6단계 돌풍: 번개 줄무늬 (몸 안쪽 클립 오버레이) ---------- */
+function drawEvoBoltStripes(r){
+  var P = [[0.12,-1.0],[-0.92,0.16],[0.0,0.16],[-0.10,1.0],[0.92,-0.20],[0.04,-0.20]];   // 고전 ⚡ 번개 폴리곤
+  function bolt(cx, cy, sx, sy){
+    ctx.beginPath();
+    for (var i = 0; i < P.length; i++){
+      var x = cx + P[i][0] * sx, y = cy + P[i][1] * sy;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.95;
+  ctx.fillStyle = '#FFF3A0';
+  ctx.shadowColor = '#FFE24D'; ctx.shadowBlur = r * 0.30;
+  bolt(r * 0.36, 0, r * 0.40, r * 0.98);              // 오른쪽 큰 번개
+  ctx.globalAlpha = 0.72;
+  bolt(-r * 0.52, r * 0.06, r * 0.28, r * 0.64);       // 왼쪽 작은 번개
+  ctx.shadowBlur = 0;
+  ctx.restore();
+}
+
+/* ---------- 아우라 (몸 뒤 · 1단계 없음 · 5단계 없음) ---------- */
+var EVO_AURA = {
+  2: function(e, r){   // 새싹 — 은은한 하늘빛 발밑 글로우 링
+    var t = G.time;
+    ctx.save();
+    var g = ctx.createRadialGradient(0, r * 0.74, r * 0.05, 0, r * 0.74, r * 1.16);
+    g.addColorStop(0, 'rgba(150,222,255,0.48)'); g.addColorStop(0.55, 'rgba(120,200,255,0.22)'); g.addColorStop(1, 'rgba(120,200,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, r * 0.74, r * 1.16, r * 0.50, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(196,236,255,' + (0.62 + 0.2 * Math.sin(t * 3)).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(1.6, r * 0.065);
+    ctx.beginPath(); ctx.ellipse(0, r * 0.80, r * (1.0 + 0.03 * Math.sin(t * 2.4)), r * 0.28, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1, r * 0.03);
+    ctx.beginPath(); ctx.ellipse(0, r * 0.80, r * 0.78, r * 0.20, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  },
+  3: function(e, r){   // 수련 — 부드러운 청록 오라 링
+    var t = G.time;
+    var rad = r * (1.30 + 0.035 * Math.sin(t * 3.2));
+    ctx.save();
+    var g = ctx.createRadialGradient(0, 0, r * 0.92, 0, 0, rad * 1.28);
+    g.addColorStop(0, 'rgba(64,232,255,0)'); g.addColorStop(0.52, 'rgba(64,232,255,0.28)'); g.addColorStop(1, 'rgba(64,232,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rad * 1.28, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(128,242,255,0.92)'; ctx.lineWidth = Math.max(2, r * 0.085);
+    ctx.shadowColor = '#3AE6FF'; ctx.shadowBlur = r * 0.45;
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(210,250,255,0.55)'; ctx.lineWidth = Math.max(1.1, r * 0.035);
+    ctx.beginPath(); ctx.arc(0, 0, rad * 0.88, 0, TAU); ctx.stroke();
+    ctx.restore();
+  },
+  4: function(e, r){   // 루키 — 부드러운 골든 링 오라
+    var t = G.time;
+    var rad = r * (1.30 + 0.03 * Math.sin(t * 3.4));
+    ctx.save();
+    var g = ctx.createRadialGradient(0, 0, r * 0.92, 0, 0, rad * 1.30);
+    g.addColorStop(0, 'rgba(255,208,80,0)'); g.addColorStop(0.52, 'rgba(255,208,80,0.30)'); g.addColorStop(1, 'rgba(255,208,80,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rad * 1.30, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,232,128,0.95)'; ctx.lineWidth = Math.max(2, r * 0.085);
+    ctx.shadowColor = '#FFC233'; ctx.shadowBlur = r * 0.45;
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,246,200,0.6)'; ctx.lineWidth = Math.max(1.1, r * 0.035);
+    ctx.setLineDash([r * 0.26, r * 0.18]);
+    ctx.beginPath(); ctx.arc(0, 0, rad * 1.12, t * 0.7, t * 0.7 + TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  },
+  6: function(e, r){   // 돌풍 — 소용돌이 보라 오라 링
+    var t = G.time;
+    ctx.save();
+    var rad = r * 1.34;
+    var g = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, rad * 1.35);
+    g.addColorStop(0, 'rgba(150,96,255,0)'); g.addColorStop(0.55, 'rgba(150,96,255,0.26)'); g.addColorStop(1, 'rgba(150,96,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rad * 1.35, 0, TAU); ctx.fill();
+    ctx.lineCap = 'round';
+    for (var k = 0; k < 3; k++){
+      var a0 = t * 2.6 + k * TAU / 3;
+      ctx.strokeStyle = 'rgba(190,140,255,' + (0.90 - k * 0.20).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(1.8, r * (0.105 - k * 0.02));
+      ctx.shadowBlur = 0;
+      if (k === 0){ ctx.shadowColor = '#A66BFF'; ctx.shadowBlur = r * 0.40; }
+      ctx.beginPath(); ctx.arc(0, 0, rad + r * 0.045 * Math.sin(t * 5 + k * 2), a0, a0 + 1.5); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  },
+  7: function(e, r){   // 마기 — 마젠타 소용돌이 에너지 아우라
+    var t = G.time;
+    ctx.save();
+    var rad = r * 1.36;
+    var g = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, rad * 1.38);
+    g.addColorStop(0, 'rgba(255,64,214,0)'); g.addColorStop(0.55, 'rgba(255,64,214,0.28)'); g.addColorStop(1, 'rgba(255,64,214,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rad * 1.38, 0, TAU); ctx.fill();
+    ctx.lineCap = 'round';
+    for (var k = 0; k < 4; k++){
+      var a0 = -t * 3.4 + k * TAU / 4;
+      ctx.strokeStyle = 'rgba(255,110,228,' + (0.92 - k * 0.16).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(1.8, r * (0.10 - k * 0.016));
+      ctx.shadowBlur = 0;
+      if (k === 0){ ctx.shadowColor = '#FF2ED0'; ctx.shadowBlur = r * 0.42; }
+      ctx.beginPath(); ctx.arc(0, 0, rad + r * 0.06 * Math.sin(t * 6 + k * 1.7), a0, a0 + 1.15); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    for (var s = 0; s < 4; s++){
+      var sa = t * 1.8 + s * TAU / 4; var sr = rad * (1.10 + 0.06 * Math.sin(t * 7 + s * 2));
+      ctx.fillStyle = 'rgba(255,170,240,0.9)';
+      star4Path(Math.cos(sa) * sr, Math.sin(sa) * sr, r * 0.11 * (0.75 + 0.25 * Math.sin(t * 9 + s)), sa); ctx.fill();
+    }
+    ctx.restore();
+  },
+  8: function(e, r){   // 화염 — 타오르는 주황·빨강 불꽃 아우라
+    var t = G.time;
+    ctx.save();
+    var pr = r * (2.05 + 0.16 * Math.sin(t * 11));
+    var pg = ctx.createRadialGradient(0, 0, r * 0.70, 0, 0, pr);
+    pg.addColorStop(0, 'rgba(255,90,20,0)');
+    pg.addColorStop(0.42, 'rgba(255,74,18,0.62)');
+    pg.addColorStop(0.74, 'rgba(255,160,44,0.48)');
+    pg.addColorStop(1, 'rgba(255,214,80,0)');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 0, pr, 0, TAU); ctx.fill();
+    for (var fi = 0; fi < 8; fi++){
+      var fa = -t * 2.2 + fi * TAU / 8;
+      var fsz = r * (0.86 + 0.22 * Math.sin(t * 13 + fi * 2.1));
+      var fbx = Math.cos(fa) * r * 1.18, fby = Math.sin(fa) * r * 1.18;
+      ctx.fillStyle = (fi % 2) ? 'rgba(255,214,80,0.92)' : 'rgba(255,86,24,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(fbx + Math.cos(fa + 1.75) * r * 0.28, fby + Math.sin(fa + 1.75) * r * 0.28);
+      ctx.quadraticCurveTo(Math.cos(fa + 0.5) * (r * 1.18 + fsz), Math.sin(fa + 0.5) * (r * 1.18 + fsz), fbx + Math.cos(fa - 1.75) * r * 0.28, fby + Math.sin(fa - 1.75) * r * 0.28);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(255,150,48,0.9)'; ctx.lineWidth = Math.max(1.8, r * 0.07);
+    ctx.beginPath(); ctx.arc(0, 0, r * (1.30 + 0.06 * Math.sin(t * 13)), 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,230,120,0.6)'; ctx.lineWidth = Math.max(1.2, r * 0.04);
+    ctx.beginPath(); ctx.arc(0, 0, r * (1.52 + 0.07 * Math.sin(t * 9 + 1)), 0, TAU); ctx.stroke();
+    ctx.restore();
+  },
+  9: function(e, r){   // 성운 — 일렉트릭 시안 번개 아크
+    var t = G.time;
+    ctx.save();
+    var g = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 1.95);
+    g.addColorStop(0, 'rgba(96,220,255,0)'); g.addColorStop(0.50, 'rgba(96,220,255,0.30)'); g.addColorStop(1, 'rgba(120,170,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 1.95, 0, TAU); ctx.fill();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var k = 0; k < 2; k++){
+      var a0 = t * (k ? -2.1 : 2.4) + k * Math.PI;
+      ctx.strokeStyle = k ? 'rgba(170,240,255,0.92)' : 'rgba(110,214,255,0.95)';
+      ctx.lineWidth = Math.max(1.5, r * 0.055);
+      ctx.shadowBlur = 0;
+      if (k === 0){ ctx.shadowColor = '#4ED8FF'; ctx.shadowBlur = r * 0.45; }
+      ctx.beginPath();
+      var segs = 11, span = 1.10, baseR = r * (k ? 1.50 : 1.32);
+      for (var j = 0; j <= segs; j++){
+        var a = a0 + span * (j / segs);
+        var rr = baseR + ((j % 2) ? r * 0.11 : -r * 0.03) + r * 0.03 * Math.sin(t * 18 + j * 2.7 + k);
+        var x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    for (var s2 = 0; s2 < 3; s2++){
+      var sa = -t * 3 + s2 * TAU / 3;
+      ctx.fillStyle = 'rgba(210,250,255,0.95)';
+      ctx.beginPath(); ctx.arc(Math.cos(sa) * r * 1.64, Math.sin(sa) * r * 1.64, r * 0.055, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  },
+  10: function(e, r){   // 우주 황제 — 금빛·보랏빛 번개 + 궤도 별·행성 점
+    var t = G.time;
+    ctx.save();
+    var g = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 2.15);
+    g.addColorStop(0, 'rgba(255,208,90,0)');
+    g.addColorStop(0.40, 'rgba(255,190,70,0.32)');
+    g.addColorStop(0.68, 'rgba(176,110,255,0.30)');
+    g.addColorStop(1, 'rgba(140,80,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 2.15, 0, TAU); ctx.fill();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var cols = ['rgba(255,226,120,0.95)', 'rgba(202,144,255,0.92)', 'rgba(255,246,206,0.88)'];
+    for (var k = 0; k < 3; k++){
+      var a0 = t * (k % 2 ? -2.0 : 2.3) + k * TAU / 3;
+      ctx.strokeStyle = cols[k];
+      ctx.lineWidth = Math.max(1.5, r * 0.052);
+      ctx.shadowBlur = 0;
+      if (k === 0){ ctx.shadowColor = '#FFC63A'; ctx.shadowBlur = r * 0.45; }
+      ctx.beginPath();
+      var segs = 12, span = 1.02, baseR = r * (1.44 + k * 0.07);
+      for (var j = 0; j <= segs; j++){
+        var a = a0 + span * (j / segs);
+        var rr = baseR + ((j % 2) ? r * 0.10 : -r * 0.02) + r * 0.03 * Math.sin(t * 19 + j * 2.3 + k * 1.9);
+        var x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    var orbs = [
+      { rad: 1.62, sp: 1.35, sz: 0.12, col: '#FFE98A', glow: 'rgba(255,214,90,0.75)', ph: 0.0, ring: false },
+      { rad: 1.52, sp: -1.9, sz: 0.085, col: '#CDA8FF', glow: 'rgba(170,110,255,0.75)', ph: 2.1, ring: false },
+      { rad: 1.80, sp: 1.05, sz: 0.10, col: '#FFD24D', glow: 'rgba(255,196,60,0.70)', ph: 4.0, ring: true },
+      { rad: 1.44, sp: 2.4, sz: 0.06, col: '#FFFFFF', glow: 'rgba(255,255,255,0.70)', ph: 5.2, ring: false },
+      { rad: 1.70, sp: -1.45, sz: 0.07, col: '#9FD8FF', glow: 'rgba(120,200,255,0.70)', ph: 1.1, ring: false }
+    ];
+    for (var oi = 0; oi < orbs.length; oi++){
+      var o = orbs[oi];
+      var oa = t * o.sp + o.ph;
+      var ox = Math.cos(oa) * o.rad * r, oy = Math.sin(oa) * o.rad * r * 0.86;
+      var tw = 0.75 + 0.25 * Math.sin(t * 6 + oi * 1.7);
+      var sg = ctx.createRadialGradient(ox, oy, 0, ox, oy, r * o.sz * 3.2);
+      sg.addColorStop(0, o.glow); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(ox, oy, r * o.sz * 3.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = o.col; ctx.beginPath(); ctx.arc(ox, oy, r * o.sz * tw, 0, TAU); ctx.fill();
+      if (o.ring){
+        ctx.strokeStyle = 'rgba(255,240,190,0.9)'; ctx.lineWidth = Math.max(1, r * 0.028);
+        ctx.beginPath(); ctx.ellipse(ox, oy, r * o.sz * 1.9, r * o.sz * 0.62, -0.45, 0, TAU); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+};
+
+/* ---------- 진화 날개 (몸 뒤) ---------- */
+var EVO_WINGS = {
+  5: function(e, r){   // 도전 — 작고 반투명한 요정 날개
+    var fl = Math.sin(G.time * 12) * 0.18;
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.60, -r * 0.14);
+      ctx.rotate(s * (0.16 + fl));
+      var g = ctx.createLinearGradient(0, 0, s * r * 0.9, -r * 0.3);
+      g.addColorStop(0, 'rgba(190,244,255,0.72)'); g.addColorStop(0.55, 'rgba(255,214,246,0.62)'); g.addColorStop(1, 'rgba(255,255,255,0.55)');
+      ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(1.1, r * 0.038);
+      ctx.beginPath(); ctx.ellipse(s * r * 0.34, -r * 0.28, r * 0.40, r * 0.20, s * -0.55, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(s * r * 0.32, r * 0.16, r * 0.33, r * 0.16, s * 0.42, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, r * 0.024);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(s * r * 0.62, -r * 0.32); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(s * r * 0.56, r * 0.20); ctx.stroke();
+      ctx.restore();
+    }
+  },
+  7: function(e, r){   // 마기 — 불꽃 끝 날개 (보랏빛 날개 + 마젠타·금빛 불꽃 팁)
+    var fl = 0.85 + 0.15 * Math.sin(G.time * 13);
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.66, -r * 0.06);
+      ctx.rotate(s * 0.22);
+      var g = ctx.createLinearGradient(0, 0, s * r * 1.06, -r * 0.3);
+      g.addColorStop(0, 'rgba(84,28,120,0.95)'); g.addColorStop(0.6, 'rgba(140,44,170,0.85)'); g.addColorStop(1, 'rgba(255,64,214,0.85)');
+      ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,110,228,0.75)'; ctx.lineWidth = Math.max(1.2, r * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.14);
+      ctx.quadraticCurveTo(s * r * 0.50, -r * 0.66 * fl, s * r * 1.12, -r * 0.50 * fl);
+      ctx.quadraticCurveTo(s * r * 0.72, -r * 0.06, s * r * 0.86, r * 0.24);
+      ctx.quadraticCurveTo(s * r * 0.42, r * 0.12, 0, r * 0.40);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // flame tips (magenta + gold) at the wing tips
+      ctx.save();
+      ctx.translate(s * r * 0.86, -r * 0.44 * fl);
+      ctx.rotate(s * -0.62);
+      var fg = ctx.createLinearGradient(0, 0, s * r * 0.55, 0);
+      fg.addColorStop(0, 'rgba(255,80,220,0.95)'); fg.addColorStop(0.6, 'rgba(255,140,120,0.95)'); fg.addColorStop(1, 'rgba(255,226,120,0.95)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.14);
+      ctx.quadraticCurveTo(s * r * 0.30, -r * 0.26, s * r * 0.56, 0);
+      ctx.quadraticCurveTo(s * r * 0.30, r * 0.24, 0, r * 0.14);
+      ctx.quadraticCurveTo(s * r * 0.14, 0, 0, -r * 0.14);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.translate(s * r * 0.74, -r * 0.18);
+      ctx.rotate(s * -0.28);
+      ctx.fillStyle = 'rgba(255,170,240,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.09);
+      ctx.quadraticCurveTo(s * r * 0.20, -r * 0.14, s * r * 0.34, 0);
+      ctx.quadraticCurveTo(s * r * 0.20, r * 0.14, 0, r * 0.09);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.restore();
+    }
+  },
+  8: function(e, r){   // 화염 — 포효하는 불꽃 날개
+    var fl = 0.88 + 0.12 * Math.sin(G.time * 15);
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.66, -r * 0.04);
+      ctx.rotate(s * (0.18 + 0.05 * Math.sin(G.time * 9)));
+      ctx.shadowColor = '#FF7A1A'; ctx.shadowBlur = r * 0.30;
+      var g = ctx.createLinearGradient(0, 0, s * r * 1.05, -r * 0.25);
+      g.addColorStop(0, '#A81800'); g.addColorStop(0.45, '#FF5A00'); g.addColorStop(1, '#FFD34D');
+      ctx.fillStyle = g;
+      for (var k = 0; k < 4; k++){
+        ctx.beginPath();
+        ctx.moveTo(s * r * 0.02, r * (0.20 - k * 0.16));
+        ctx.quadraticCurveTo(s * r * 0.50, -r * (0.66 - k * 0.10) * fl, s * r * (1.12 - k * 0.13), -r * (0.56 - k * 0.20) * fl);
+        ctx.quadraticCurveTo(s * r * 0.56, -r * (0.10 - k * 0.09), s * r * 0.02, r * (0.05 - k * 0.09));
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,244,170,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(s * r * 0.16, r * 0.04);
+      ctx.quadraticCurveTo(s * r * 0.52, -r * 0.30 * fl, s * r * 0.86, -r * 0.42 * fl);
+      ctx.quadraticCurveTo(s * r * 0.52, -r * 0.08, s * r * 0.20, r * 0.08);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  },
+  9: function(e, r){   // 성운 — 수정 날개
+    var fl = Math.sin(G.time * 8) * 0.10;
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.68, -r * 0.06);
+      ctx.rotate(s * (0.16 + fl));
+      for (var k = 0; k < 4; k++){
+        ctx.save(); ctx.rotate(s * (-0.42 + k * 0.30));
+        var len = r * (1.14 - k * 0.12);
+        var g = ctx.createLinearGradient(0, 0, s * len, -r * 0.10);
+        g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.45, '#BDEBFF'); g.addColorStop(1, '#6FA8FF');
+        ctx.fillStyle = g; ctx.strokeStyle = 'rgba(235,250,255,0.95)'; ctx.lineWidth = Math.max(1.1, r * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(s * len, -r * 0.17);
+        ctx.lineTo(s * len * 0.78, -r * 0.02);
+        ctx.lineTo(s * len * 0.92, r * 0.15);
+        ctx.lineTo(s * len * 0.52, r * 0.14);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(0.9, r * 0.028);
+        ctx.beginPath(); ctx.moveTo(s * len * 0.12, r * 0.01); ctx.lineTo(s * len * 0.86, -r * 0.05); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  },
+  10: function(e, r){   // 우주 황제 — 찬란한 황금 천상 날개
+    var fl = Math.sin(G.time * 6.5) * 0.09;
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.70, -r * 0.10);
+      ctx.rotate(s * (0.12 + fl));
+      var g = ctx.createLinearGradient(0, -r * 0.7, s * r * 1.35, r * 0.45);
+      g.addColorStop(0, '#FFFCE0'); g.addColorStop(0.42, '#FFE169'); g.addColorStop(0.8, '#FFB32E'); g.addColorStop(1, '#D87B00');
+      ctx.fillStyle = g; ctx.strokeStyle = '#FFF4C2'; ctx.lineWidth = Math.max(1.3, r * 0.045);
+      ctx.shadowColor = 'rgba(255,200,80,0.85)'; ctx.shadowBlur = r * 0.35;
+      for (var k = 0; k < 5; k++){
+        ctx.save();
+        ctx.translate(s * r * 0.10, r * (0.075 * k - 0.14));
+        ctx.rotate(s * (-0.62 + k * 0.29));
+        var len = r * (1.30 - k * 0.13) * (k === 0 ? 1.06 : 1);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(s * len * 0.55, -r * 0.30, s * len, -r * 0.05);
+        ctx.quadraticCurveTo(s * len * 0.62, r * 0.10, s * len * 0.4, r * 0.16);
+        ctx.quadraticCurveTo(s * len * 0.20, r * 0.12, 0, r * 0.09);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.max(1, r * 0.03);
+      ctx.beginPath(); ctx.moveTo(s * r * 0.16, -r * 0.06); ctx.lineTo(s * r * 0.98, -r * 0.34); ctx.stroke();
+      ctx.restore();
+    }
+    var tw = 0.6 + 0.4 * Math.sin(G.time * 5);
+    ctx.fillStyle = 'rgba(255,250,210,0.95)';
+    star4Path(-r * 1.20, -r * 0.44, r * 0.14 * tw, 0.3); ctx.fill();
+    star4Path(r * 1.22, -r * 0.36, r * 0.11 * tw, 0.9); ctx.fill();
+    star4Path(r * 1.02, r * 0.42, r * 0.08 * tw, 0.2); ctx.fill();
+  }
+};
+
+/* ---------- 진화 머리 장식 (모자 · 뿔 · 왕관 · 헤일로) ---------- */
+var EVO_HEAD = {
+  2: function(e, r){ HAT_DRAWERS.sprout(e, r); },   // 새싹 — 머리 위 초록 잎싹
+  3: function(e, r){   // 수련 — 스포티한 헤드밴드
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.985, 0, TAU); ctx.clip();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#F2FBFF'; ctx.lineWidth = r * 0.25;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.93, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
+    ctx.strokeStyle = '#22C4FF'; ctx.lineWidth = r * 0.075;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.93, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(r * 0.86, -r * 0.40);
+    ctx.rotate(0.35);
+    ctx.fillStyle = '#F2FBFF'; ctx.strokeStyle = '#7FB6CC'; ctx.lineWidth = Math.max(1, r * 0.03);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.40, -r * 0.14); ctx.lineTo(r * 0.36, r * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.34, r * 0.22); ctx.lineTo(r * 0.22, r * 0.30); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#22C4FF'; ctx.beginPath(); ctx.arc(0, 0, r * 0.10, 0, TAU); ctx.fill();
+    ctx.restore();
+  },
+  5: function(e, r){ HAT_DRAWERS.cap(e, r); },       // 도전 — 미니 야구 모자
+  7: function(e, r){   // 마기 — 트윈 미니 뿔
+    for (var s = -1; s <= 1; s += 2){
+      ctx.save();
+      ctx.translate(s * r * 0.46, -r * 0.80);
+      ctx.rotate(s * 0.42);
+      var g = ctx.createLinearGradient(0, 0, 0, -r * 0.56);
+      g.addColorStop(0, '#3B1A5C'); g.addColorStop(0.55, '#7A2AA8'); g.addColorStop(1, '#FF5AD6');
+      ctx.fillStyle = g; ctx.strokeStyle = '#2A0F42'; ctx.lineWidth = Math.max(1.4, r * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.20, r * 0.10);
+      ctx.quadraticCurveTo(-r * 0.16, -r * 0.28, 0, -r * 0.58);
+      ctx.quadraticCurveTo(r * 0.16, -r * 0.28, r * 0.20, r * 0.10);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,120,230,0.85)';
+      ctx.beginPath(); ctx.arc(0, -r * 0.56, r * 0.055, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  },
+  8: function(e, r){   // 화염 — 뾰족한 흑철 왕관
+    ctx.save();
+    ctx.translate(0, -r * 0.84);
+    var w = r * 0.72, h = r * 0.62;
+    var valleys = [-w, -w * 0.6, -w * 0.2, w * 0.2, w * 0.6, w];
+    var apices = [-w * 0.8, -w * 0.4, 0, w * 0.4, w * 0.8];
+    var heights = [0.80, 1.02, 1.20, 1.02, 0.80];
+    ctx.beginPath();
+    ctx.moveTo(valleys[0], 0);
+    ctx.lineTo(valleys[0], -h * 0.16);
+    for (var i = 0; i < 5; i++){ ctx.lineTo(apices[i], -h * heights[i]); ctx.lineTo(valleys[i + 1], -h * 0.16); }
+    ctx.lineTo(w, 0);
+    ctx.closePath();
+    var g = ctx.createLinearGradient(0, -h * 1.2, 0, 0);
+    g.addColorStop(0, '#5C5168'); g.addColorStop(0.5, '#30283E'); g.addColorStop(1, '#15101E');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = Math.max(1.8, r * 0.06); ctx.strokeStyle = '#FF7A2E'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.fillStyle = '#FF4D2E'; ctx.shadowColor = '#FF8A2E'; ctx.shadowBlur = r * 0.35;
+    ctx.beginPath(); ctx.arc(0, -h * 0.32, r * 0.075, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#FFD24D';
+    ctx.beginPath(); ctx.arc(-w * 0.44, -h * 0.22, r * 0.05, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 0.44, -h * 0.22, r * 0.05, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  },
+  9: function(e, r){   // 성운 — 떠다니는 별 고리 + 은청색 왕관
+    var t = G.time;
+    ctx.save();
+    // 은청색 왕관
+    ctx.save();
+    ctx.translate(0, -r * 0.84);
+    var w = r * 0.56, h = r * 0.50;
+    ctx.beginPath();
+    ctx.moveTo(-w, 0);
+    ctx.lineTo(-w * 1.06, -h * 0.82);
+    ctx.lineTo(-w * 0.46, -h * 0.36);
+    ctx.lineTo(0, -h * 1.10);
+    ctx.lineTo(w * 0.46, -h * 0.36);
+    ctx.lineTo(w * 1.06, -h * 0.82);
+    ctx.lineTo(w, 0);
+    ctx.closePath();
+    var cg = ctx.createLinearGradient(0, -h * 1.1, 0, 0);
+    cg.addColorStop(0, '#FFFFFF'); cg.addColorStop(0.45, '#CFE6FF'); cg.addColorStop(1, '#6E8EE0');
+    ctx.fillStyle = cg; ctx.fill();
+    ctx.lineWidth = Math.max(1.8, r * 0.065); ctx.strokeStyle = '#3D5AB8'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.fillStyle = '#5AD8FF'; ctx.shadowColor = '#5AD8FF'; ctx.shadowBlur = r * 0.35;
+    ctx.beginPath(); ctx.arc(0, -h * 0.40, r * 0.06, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#EAF7FF'; ctx.strokeStyle = '#3D5AB8'; ctx.lineWidth = Math.max(1, r * 0.03);
+    ctx.beginPath(); ctx.arc(-w * 1.06, -h * 0.82, r * 0.06, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -h * 1.10, r * 0.065, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(w * 1.06, -h * 0.82, r * 0.06, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // 떠다니는 별 고리
+    var hb = Math.sin(t * 2.8) * r * 0.05;
+    ctx.save();
+    ctx.translate(0, -r * 1.56 + hb);
+    ctx.shadowColor = '#8FE6FF'; ctx.shadowBlur = r * 0.5;
+    ctx.strokeStyle = '#E6FAFF'; ctx.lineWidth = Math.max(2.4, r * 0.10);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.50, r * 0.17, 0, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(160,225,255,0.9)'; ctx.lineWidth = Math.max(1.2, r * 0.04);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.40, r * 0.13, 0, 0, TAU); ctx.stroke();
+    var tw = 0.65 + 0.35 * Math.sin(t * 5);
+    ctx.fillStyle = '#FFFFFF';
+    star4Path(0, -r * 0.06, r * 0.17 * tw, t * 0.6); ctx.fill();
+    star4Path(r * 0.44, -r * 0.02, r * 0.08 * tw, 0.5); ctx.fill();
+    star4Path(-r * 0.46, r * 0.02, r * 0.07 * tw, 0.9); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  },
+  10: function(e, r){   // 우주 황제 — 화려한 대왕관
+    ctx.save();
+    ctx.translate(0, -r * 0.82);
+    var w = r * 0.82, h = r * 0.78;
+    var gg = ctx.createRadialGradient(0, -h * 0.5, r * 0.05, 0, -h * 0.5, r * 1.1);
+    gg.addColorStop(0, 'rgba(255,220,110,0.55)'); gg.addColorStop(1, 'rgba(255,200,70,0)');
+    ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, -h * 0.5, r * 1.1, 0, TAU); ctx.fill();
+    var valleys = [-w, -w * 0.6, -w * 0.2, w * 0.2, w * 0.6, w];
+    var apices = [-w * 0.8, -w * 0.4, 0, w * 0.4, w * 0.8];
+    var heights = [0.80, 1.00, 1.22, 1.00, 0.80];
+    ctx.beginPath();
+    ctx.moveTo(valleys[0], 0);
+    ctx.lineTo(valleys[0], -h * 0.16);
+    for (var i = 0; i < 5; i++){ ctx.lineTo(apices[i], -h * heights[i]); ctx.lineTo(valleys[i + 1], -h * 0.16); }
+    ctx.lineTo(w, 0);
+    ctx.closePath();
+    var cg = ctx.createLinearGradient(0, -h * 1.25, 0, 0);
+    cg.addColorStop(0, '#FFFBD6'); cg.addColorStop(0.35, '#FFE24E'); cg.addColorStop(0.75, '#FFB11E'); cg.addColorStop(1, '#B96A00');
+    ctx.fillStyle = cg; ctx.fill();
+    ctx.lineWidth = Math.max(2, r * 0.075); ctx.strokeStyle = '#8A4E00'; ctx.lineJoin = 'round'; ctx.stroke();
+    // band
+    ctx.fillStyle = 'rgba(255,246,200,0.92)';
+    roundRect(-w * 0.86, -h * 0.30, w * 1.72, h * 0.30, r * 0.06); ctx.fill();
+    ctx.strokeStyle = '#8A4E00'; ctx.lineWidth = Math.max(1.2, r * 0.04); ctx.stroke();
+    // jewels
+    ctx.save(); ctx.shadowColor = '#FFB627'; ctx.shadowBlur = r * 0.4;
+    ctx.fillStyle = '#FF3E6E'; ctx.beginPath(); ctx.arc(0, -h * 0.15, r * 0.075, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5AD8FF';
+    ctx.beginPath(); ctx.arc(-w * 0.52, -h * 0.15, r * 0.055, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 0.52, -h * 0.15, r * 0.055, 0, TAU); ctx.fill();
+    ctx.restore();
+    // tip orbs
+    ctx.fillStyle = '#FFF8C8'; ctx.strokeStyle = '#8A4E00'; ctx.lineWidth = Math.max(1.2, r * 0.045);
+    for (var k = 0; k < 5; k++){
+      ctx.beginPath(); ctx.arc(apices[k], -h * heights[k], r * 0.075, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+};
+
+/* ---------- 진화 안경 (선글라스 · 바이저) ---------- */
+var EVO_GLASS = {
+  4: function(e, r){ GLASS_DRAWERS.shades(e, r); },   // 루키 — 쿨한 선글라스
+  6: function(e, r){ GLASS_DRAWERS.visor(e, r); }     // 돌풍 — 빛나는 바이저
+};
+
+/* ---------- 진화 표정 (일반 AI 전용 · happy/harm 표정이 우선) ---------- */
+function evoDefaultFace(e, r, ink, look, lookY){
+  var ex = r * 0.32, ey = -r * 0.05;
+  var blink = e.blinkT > 0, s, cxx;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (s = -1; s <= 1; s += 2){
+    cxx = s * ex + look;
+    if (blink){
+      ctx.strokeStyle = ink; ctx.lineWidth = Math.max(2, r * 0.085);
+      ctx.beginPath(); ctx.moveTo(cxx - r * 0.10, ey + lookY); ctx.lineTo(cxx + r * 0.10, ey + lookY); ctx.stroke();
+    } else {
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.ellipse(cxx, ey + lookY, r * 0.115, r * 0.165, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath(); ctx.arc(cxx - r * 0.04, ey - r * 0.06 + lookY, r * 0.045, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1.8, r * 0.08);
+  ctx.beginPath(); ctx.arc(look, r * 0.20, r * 0.16, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+}
+var EVO_FACE = {
+  5: function(e, r){   // 도전 — 비장한 눈썹 + 씩씩한 미소
+    var look = (e.lookX || 0) * r * 0.07, lookY = (e.lookY || 0) * r * 0.07;
+    evoDefaultFace(e, r, '#241a3d', look, lookY);
+    ctx.strokeStyle = '#241a3d'; ctx.lineWidth = Math.max(2.2, r * 0.095); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-r * 0.48 + look, -r * 0.34 + lookY); ctx.lineTo(-r * 0.20 + look, -r * 0.23 + lookY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.48 + look, -r * 0.34 + lookY); ctx.lineTo(r * 0.20 + look, -r * 0.23 + lookY); ctx.stroke();
+  },
+  8: function(e, r){   // 화염 — 사나운 호박빛 눈
+    var look = (e.lookX || 0) * r * 0.05, lookY = (e.lookY || 0) * r * 0.05;
+    var ex = r * 0.32, ey = -r * 0.04;
+    var ink = '#3A0A04';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = ink; ctx.lineWidth = Math.max(2.4, r * 0.11);
+    ctx.beginPath(); ctx.moveTo(-ex - r * 0.19, ey - r * 0.36); ctx.lineTo(-ex + r * 0.13, ey - r * 0.15); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex + r * 0.19, ey - r * 0.36); ctx.lineTo(ex - r * 0.13, ey - r * 0.15); ctx.stroke();
+    var blink = e.blinkT > 0;
+    for (var s = -1; s <= 1; s += 2){
+      var cx = s * ex + look, cy = ey + r * 0.02 + lookY;
+      if (blink){
+        ctx.strokeStyle = ink; ctx.lineWidth = Math.max(2, r * 0.09);
+        ctx.beginPath(); ctx.moveTo(cx - r * 0.14, cy); ctx.lineTo(cx + r * 0.14, cy); ctx.stroke();
+      } else {
+        var gg = ctx.createRadialGradient(cx, cy - r * 0.03, r * 0.01, cx, cy, r * 0.20);
+        gg.addColorStop(0, '#FFFBD0'); gg.addColorStop(0.42, '#FFC61A'); gg.addColorStop(0.85, '#FF6A00'); gg.addColorStop(1, '#B32600');
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.17, cy + r * 0.02);
+        ctx.quadraticCurveTo(cx, cy - r * 0.19, cx + r * 0.17, cy + r * 0.02);
+        ctx.quadraticCurveTo(cx, cy + r * 0.14, cx - r * 0.17, cy + r * 0.02);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#5E1400';
+        ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.01, r * 0.035, r * 0.075, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath(); ctx.arc(cx - r * 0.05, cy - r * 0.05, r * 0.03, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.strokeStyle = ink; ctx.lineWidth = Math.max(2.2, r * 0.09);
+    ctx.beginPath(); ctx.moveTo(look - r * 0.21, r * 0.34); ctx.quadraticCurveTo(look, r * 0.20, look + r * 0.21, r * 0.34); ctx.stroke();
+  },
+  10: function(e, r){   // 우주 황제 — 신성한 황금빛 눈 + 위엄 있는 미소
+    var look = (e.lookX || 0) * r * 0.05, lookY = (e.lookY || 0) * r * 0.05;
+    var ex = r * 0.32, ey = -r * 0.03;
+    var blink = e.blinkT > 0;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#FFE9A0'; ctx.lineWidth = Math.max(2.2, r * 0.085);
+    ctx.beginPath(); ctx.moveTo(-ex - r * 0.19, ey - r * 0.30); ctx.lineTo(-ex + r * 0.12, ey - r * 0.17); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex + r * 0.19, ey - r * 0.30); ctx.lineTo(ex - r * 0.12, ey - r * 0.17); ctx.stroke();
+    for (var s = -1; s <= 1; s += 2){
+      var cx = s * ex + look, cy = ey + r * 0.03 + lookY;
+      if (blink){
+        ctx.strokeStyle = '#FFE9A0'; ctx.lineWidth = Math.max(2, r * 0.085);
+        ctx.beginPath(); ctx.moveTo(cx - r * 0.12, cy); ctx.lineTo(cx + r * 0.12, cy); ctx.stroke();
+      } else {
+        var gg = ctx.createRadialGradient(cx, cy, r * 0.01, cx, cy, r * 0.19);
+        gg.addColorStop(0, '#FFFFFF'); gg.addColorStop(0.35, '#FFE169'); gg.addColorStop(0.8, '#FFAE1E'); gg.addColorStop(1, '#A85C00');
+        ctx.fillStyle = gg;
+        ctx.save();
+        ctx.shadowColor = '#FFC63A'; ctx.shadowBlur = r * 0.35;
+        ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.135, r * 0.17, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#3A1C00';
+        ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.05, r * 0.095, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        star4Path(cx - r * 0.04, cy - r * 0.07, r * 0.075, 0.2); ctx.fill();
+      }
+    }
+    ctx.strokeStyle = '#FFE9A0'; ctx.lineWidth = Math.max(2, r * 0.08);
+    ctx.beginPath(); ctx.moveTo(look - r * 0.18, r * 0.26); ctx.quadraticCurveTo(look, r * 0.40, look + r * 0.19, r * 0.24); ctx.stroke();
+  }
+};
+
 var PATTERN_DRAWERS = {
   stripe: function(e, r){
     ctx.save(); ctx.rotate(-0.6);
@@ -8608,7 +9546,8 @@ function devJumpFloor(n){
   G.mode = 'stage'; G.stage = Math.min(TOWER_MAX, Math.max(1, n));
   saveShop(); syncPointsUI(); refreshPickers();
   var th = themeForStage(G.stage);
-  devMsgSet('🗼 ' + G.stage + '층으로 이동! (' + th.emoji + ' ' + th.name + (isDoubleBossStage(G.stage) ? ' · 1:2 쌍보스' : (isBossStage(G.stage) ? ' · 1:1 보스' : '')) + ') — 모달을 닫고 시작하세요');
+  var bdf = bossForStage(G.stage);
+  devMsgSet('🗼 ' + G.stage + '층으로 이동! (' + th.emoji + ' ' + th.name + (bdf ? ' · ' + bossBadgeLabel(G.stage) : '') + ') — 모달을 닫고 시작하세요');
 }
 function devJumpLp(v){
   if (!ENABLE_DEV_MODE) return;
@@ -8680,7 +9619,7 @@ window.__pa = {
       lp: shop.lp, tier: tierOf(shop.lp).name, tierIdx: tierIndexOf(shop.lp), winRate: winRatePct(), bestStage: shop.bestStage, clearedStages: shop.clearedStages.slice(),
       stageSel: G.stage, stageMax: stageUnlockedMax(), ringMul: G.ringMul, themeId: (G.mode === 'stage' && G.theme) ? G.theme.id : null, entsCount: G.ents.length,
       round: { n: G.round.n, state: G.round.state, t: G.round.t, dur: G.round.dur, timer: G.round.timer, loser: G.round.loser, draw: G.round.draw },
-      match: { p1: G.match.p1, p2: G.match.p2, winner: G.match.winner, aiSize: G.match.aiSize, stage: G.match.stage, boss: G.match.boss ? G.match.boss.title : null, bossSkin: G.match.boss ? G.match.boss.skin : null, aiP: G.match.aiP, double: !!G.match.double, bosses: G.match.bosses ? { title: G.match.bosses.title, main: G.match.bosses.main.name, guard: G.match.bosses.guard.name } : null },
+      match: { p1: G.match.p1, p2: G.match.p2, winner: G.match.winner, aiSize: G.match.aiSize, stage: G.match.stage, boss: G.match.boss ? G.match.boss.title : null, bossSkin: G.match.boss ? G.match.boss.skin : null, aiP: G.match.aiP, double: !!G.match.double, bosses: G.match.bosses ? { title: G.match.bosses.title, main: G.match.bosses.main.name, guard: G.match.bosses.guard.name } : null, chapter: !!(G.match.boss && G.match.boss.chapter), bossCount: (G.match.boss && G.match.boss.count) ? G.match.boss.count : 0 },
       hitstop: G.hitstop, shake: G.shake, banner: G.banner ? G.banner.text : null, bannerSub: G.banner && G.banner.sub ? G.banner.sub : null, bannerBoss: !!(G.banner && G.banner.boss),
       sticks: sticks.map(function(s){ return !!(s && s.active); }),
       stickInfo: sticks.map(function(s){ return s ? { active: s.active, pid: s.pid, dx: s.dx, dy: s.dy, raw: s.raw, mag: s.mag, baseX: s.baseX, baseY: s.baseY, vbx: s.vbx, vby: s.vby, kx: s.kx, ky: s.ky } : null; }),
@@ -8698,7 +9637,8 @@ window.__pa = {
           x: e.x, y: e.y, vx: e.vx, vy: e.vy, r: e.r, rn: e.rn, size: e.sz.key, color: e.color, isAI: e.isAI,
           dashCd: e.dashCd, dashT: e.dashT, happy: e.happy, falling: e.falling, input: { x: e.input.x, y: e.input.y },
           hat: e.hat, glasses: e.glasses, wings: e.wings, pattern: e.pattern, skin: e.skin, trailId: e.trailId, faceId: e.faceId,
-          name: e.name || null, guard: !!e.guard, knockOut: e.knockOut, dmgGainMul: e.dmgGainMul, hasAiP: !!e.aiP, idx: e.idx,
+          name: e.name || null, guard: !!e.guard, role: e.role || null, knockOut: e.knockOut, dmgGainMul: e.dmgGainMul, hasAiP: !!e.aiP, idx: e.idx,
+          evoTier: e.evoTier || 0, evoBoss: !!e.evoBoss, towerVariety: !!e.towerVariety, powerAura: !!e.powerAura,
           seat: (typeof e.seat === 'number') ? e.seat : null, gone: !!e.gone, alive: (!e.falling && !e.gone), flag: e.flag || null,
           dashCharges: e.dashCharges, doubleDashT: e.doubleDashT, powerT: e.powerT, shieldT: e.shieldT,
           dmgPct: Math.round((100 - e.energy) * 10) / 10, energy: Math.round(e.energy * 10) / 10, healRegen: Math.round((e.healRegen || 0) * 10) / 10, staggerT: e.staggerT, healT: e.healT
@@ -8835,7 +9775,11 @@ window.__pa = {
   appVersion: APP_VERSION,
   tower: {
     max: TOWER_MAX, themes: TOWER_THEMES, themeForStage: themeForStage, bossForStage: bossForStage,
-    stageFirstPts: stageFirstPts, stageReplayPts: stageReplayPts, doubleBossAiParams: doubleBossAiParams,
+    stageFirstPts: stageFirstPts, stageReplayPts: stageReplayPts, doubleBossAiParams: doubleBossAiParams, chapterBossAiParams: chapterBossAiParams,
+    chapterBosses: CHAPTER_BOSSES, chapterBossList: CHAPTER_BOSS_LIST, floorVariety: towerFloorVariety, bossBadgeLabel: bossBadgeLabel, bossBadgeText: bossBadgeText,
+    evo: { tiers: EVO_TIERS, tierOf: evoTierOf, bossTierOf: evoBossTierOf },
+    stageBgShift: stageBgShift, stageThemeTinted: stageThemeTinted,
+    curTheme: function(){ var th2 = curTheme(); return th2 ? { id: th2.id, name: th2.name, bgA: th2.bgA, bgB: th2.bgB, bgC: th2.bgC, floorA: th2.floorA, floorB: th2.floorB, floorC: th2.floorC, glow: th2.glow, rim: th2.rim, dh: th2.dh, dl: th2.dl, block: th2.block } : null; },
     theme: function(){ var th = curTheme(); return th ? { id: th.id, name: th.name, note: th.note, dragMul: th.dragMul, ringStart: th.ringStart, ringRateMul: th.ringRateMul, dashCdMul: th.dashCdMul, itemGapMul: th.itemGapMul, itemFirstMul: th.itemFirstMul } : null; }
   }
 };
